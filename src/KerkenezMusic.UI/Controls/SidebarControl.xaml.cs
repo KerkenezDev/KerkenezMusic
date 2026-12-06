@@ -68,6 +68,8 @@ public partial class SidebarControl : UserControl
     public event Action<PlaylistSummary, IReadOnlyList<TrackRef>>? TracksDroppedOnPlaylist;
     public event Action? NewPlaylistRequested;
 
+    public event Action? AlbumsSelected;
+    public event Action? ArtistsSelected;
     public event Action? SettingsSelected;
 
     public SidebarControl()
@@ -87,6 +89,8 @@ public partial class SidebarControl : UserControl
         IconPlaylists.FontFamily = IconFont;
         ChevronPlaylists.FontFamily = IconFont;
         IconNewPlaylist.FontFamily = IconFont;
+        IconAlbums.FontFamily = IconFont;
+        IconArtists.FontFamily = IconFont;
         IconSettings.FontFamily = IconFont;
     }
 
@@ -101,10 +105,14 @@ public partial class SidebarControl : UserControl
         CtxFoldersAdd.Header = Lang.T(StringKeys.NavAddFolder);
         LblPlaylists.Text = Lang.T(StringKeys.NavPlaylists);
         LblNewPlaylist.Text = Lang.T(StringKeys.NavNewPlaylist);
+        LblAlbums.Text = Lang.T(StringKeys.NavAlbums);
+        LblArtists.Text = Lang.T(StringKeys.NavArtists);
         LblSettings.Text = Lang.T(StringKeys.NavSettings);
 
         BtnFoldersHeader.ToolTip = _isCollapsed ? LblFolders.Text : null;
         BtnPlaylistsHeader.ToolTip = _isCollapsed ? LblPlaylists.Text : null;
+        BtnAlbums.ToolTip = _isCollapsed ? LblAlbums.Text : null;
+        BtnArtists.ToolTip = _isCollapsed ? LblArtists.Text : null;
         BtnSettings.ToolTip = _isCollapsed ? LblSettings.Text : null;
         BtnAddFolder.ToolTip = _isCollapsed ? LblAddFolder.Text : null;
         BtnSetRootFolder.ToolTip = _isCollapsed ? LblSetRootFolder.Text : null;
@@ -117,8 +125,14 @@ public partial class SidebarControl : UserControl
         RefreshFolderItems();
         RefreshPlaylistItems();
 
+        bool albumsActive = string.Equals(key, "albums", StringComparison.OrdinalIgnoreCase);
+        bool artistsActive = string.Equals(key, "artists", StringComparison.OrdinalIgnoreCase);
         bool setActive = string.Equals(key, "settings", StringComparison.OrdinalIgnoreCase);
 
+        BtnAlbums.Background = albumsActive ? ActiveItemBg : Brushes.Transparent;
+        IndAlbums.Background = albumsActive ? ActiveBarBrush : Brushes.Transparent;
+        BtnArtists.Background = artistsActive ? ActiveItemBg : Brushes.Transparent;
+        IndArtists.Background = artistsActive ? ActiveBarBrush : Brushes.Transparent;
         BtnSettings.Background = setActive ? ActiveItemBg : Brushes.Transparent;
         IndSettings.Background = setActive ? ActiveBarBrush : Brushes.Transparent;
     }
@@ -167,6 +181,8 @@ public partial class SidebarControl : UserControl
         LblPlaylists.Visibility = labelVis;
         ChevronPlaylists.Visibility = labelVis;
         LblNewPlaylist.Visibility = labelVis;
+        LblAlbums.Visibility = labelVis;
+        LblArtists.Visibility = labelVis;
         LblSettings.Visibility = labelVis;
 
         if (collapsed)
@@ -324,6 +340,18 @@ public partial class SidebarControl : UserControl
     }
 
     private void BtnNewPlaylist_Click(object sender, RoutedEventArgs e) => NewPlaylistRequested?.Invoke();
+
+    private void BtnAlbums_Click(object sender, RoutedEventArgs e)
+    {
+        SetActiveKey("albums");
+        AlbumsSelected?.Invoke();
+    }
+
+    private void BtnArtists_Click(object sender, RoutedEventArgs e)
+    {
+        SetActiveKey("artists");
+        ArtistsSelected?.Invoke();
+    }
 
     private void BtnSettings_Click(object sender, RoutedEventArgs e)
     {

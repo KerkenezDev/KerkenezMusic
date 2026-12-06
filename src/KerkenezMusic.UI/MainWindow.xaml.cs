@@ -24,7 +24,7 @@ public partial class MainWindow : Window
 {
     private readonly NamedPipeIpcClient _ipc = new();
     private readonly DynamicBackdropController _backdrop = new();
-    private readonly ThumbnailLruCache _thumbCache = new(150);
+    private readonly ThumbnailLruCache _thumbCache = new(240);
 
     private AppSettings _settings = AppSettings.CreateDefault();
     private PlaybackStateSnapshot _playback = new();
@@ -146,6 +146,7 @@ public partial class MainWindow : Window
 
     partial void OnStateHydrated(FullStateHydration h);
     partial void OnIpcEventDispatched(string eventName, JsonElement? payload);
+    partial void OnLibraryListsRefreshed();
 
     private void OnIpcEvent(string eventName, JsonElement? payload)
     {
@@ -197,6 +198,7 @@ public partial class MainWindow : Window
             _playlists = await _ipc.SendAsync<List<PlaylistSummary>>(IpcCommands.GetPlaylists) ?? new();
             Sidebar.SetFolders(_folders);
             Sidebar.SetPlaylists(_playlists);
+            OnLibraryListsRefreshed();
         }
         catch { }
     }

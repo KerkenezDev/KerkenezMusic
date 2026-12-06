@@ -105,7 +105,9 @@ public sealed class MetadataScanner
             string artist = tag.FirstPerformer?.Trim() ?? "";
             string album = tag.Album?.Trim() ?? "";
             string albumArtist = tag.FirstAlbumArtist?.Trim() ?? "";
-            string genre = tag.FirstGenre?.Trim() ?? "";
+            string genre = tag.Genres is { Length: > 0 }
+                ? string.Join("; ", tag.Genres.Where(g => !string.IsNullOrWhiteSpace(g)).Select(g => g.Trim()).Distinct(StringComparer.OrdinalIgnoreCase))
+                : "";
             int trackNo = (int)tag.Track;
             int year = (int)tag.Year;
             long durationMs = props != null ? (long)props.Duration.TotalMilliseconds : 0;

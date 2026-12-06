@@ -12,6 +12,8 @@ public sealed class EnglishLanguage : BaseLanguage
         Set(StringKeys.AppTitle, "Kerkenez Music");
         Set(StringKeys.NavFolders, "Folders");
         Set(StringKeys.NavPlaylists, "Playlists");
+        Set(StringKeys.NavAlbums, "Albums");
+        Set(StringKeys.NavArtists, "Artists");
         Set(StringKeys.NavSettings, "Settings");
         Set(StringKeys.NavAddFolder, "Add Folder");
         Set(StringKeys.NavSetRootFolder, "Set Root Folder...");
@@ -33,6 +35,30 @@ public sealed class EnglishLanguage : BaseLanguage
         Set(StringKeys.SortAlbum, "Album");
         Set(StringKeys.SortDuration, "Duration");
         Set(StringKeys.SortDateAdded, "Date Added");
+        Set(StringKeys.SortName, "Name");
+        Set(StringKeys.SortTrackCount, "Track Count");
+        Set(StringKeys.SortYear, "Year");
+
+        Set(StringKeys.BrowseSearchAlbums, "Search albums, artists, genres...");
+        Set(StringKeys.BrowseSearchArtists, "Search artists, albums, genres...");
+        Set(StringKeys.BrowseFilters, "Filters");
+        Set(StringKeys.BrowseClearFilters, "Clear");
+        Set(StringKeys.BrowseFilterFolders, "Folders");
+        Set(StringKeys.BrowseFilterPlaylists, "Playlists");
+        Set(StringKeys.BrowseFilterGenres, "Genres");
+        Set(StringKeys.BrowseNoGenres, "No genre metadata in current selection");
+        Set(StringKeys.BrowseAllLibrary, "Full Library");
+        Set(StringKeys.BrowseFiltered, "Filtered");
+        Set(StringKeys.BrowseEmptyAlbums, "No albums match the current filters.");
+        Set(StringKeys.BrowseEmptyArtists, "No artists match the current filters.");
+        Set(StringKeys.BrowseUnknownAlbum, "Unknown Album");
+        Set(StringKeys.BrowseUnknownArtist, "Unknown Artist");
+        Set(StringKeys.BrowseVariousArtists, "Various Artists");
+        Set(StringKeys.BrowseTracksCount, "{0} tracks");
+        Set(StringKeys.BrowseAlbumsCount, "{0} albums");
+        Set(StringKeys.BrowseArtistsCount, "{0} artists");
+        Set(StringKeys.BrowseBackToAlbums, "Albums");
+        Set(StringKeys.BrowseBackToArtists, "Artists");
 
         Set(StringKeys.ColTitle, "Title");
         Set(StringKeys.ColArtist, "Artist");

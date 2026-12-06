@@ -19,7 +19,7 @@ namespace KerkenezMusic.UI;
 
 public partial class MainWindow
 {
-    private enum MiddleViewKind { TrackList, Settings }
+    private enum MiddleViewKind { TrackList, Albums, Artists, Settings }
 
     private static readonly CubicEase ExpandEase = new() { EasingMode = EasingMode.EaseOut };
 
@@ -27,6 +27,7 @@ public partial class MainWindow
     private readonly BottomPlayerBar _bottomBar = new();
     private readonly QueuePanelControl _queuePanel = new();
     private readonly TrackListView _trackListView = new();
+    private readonly LibraryBrowseView _browseView = new();
 
     private ExpandedNowPlayingView? _expandedView;
     private Control? _settingsView;
@@ -48,6 +49,7 @@ public partial class MainWindow
         _bottomBar.SetThumbnailCache(_thumbCache);
         _bottomBar.UpdateQueueVisibleState(_isQueueVisible);
         _trackListView.SetThumbnailCache(_thumbCache);
+        _browseView.SetThumbnailCache(_thumbCache);
         _queuePanel.SetThumbnailCache(_thumbCache);
 
         TopBarHost.Content = _topBar;
@@ -64,7 +66,25 @@ public partial class MainWindow
         // Sidebar navigation
         Sidebar.FolderSelected += async f => await OpenFolderViewAsync(f);
         Sidebar.PlaylistSelected += async p => await OpenPlaylistViewAsync(p);
+        Sidebar.AlbumsSelected += async () => await OpenCatalogBrowseViewAsync(CatalogBrowseKind.Albums);
+        Sidebar.ArtistsSelected += async () => await OpenCatalogBrowseViewAsync(CatalogBrowseKind.Artists);
         Sidebar.SettingsSelected += () => OpenSettingsView();
+
+        // LibraryBrowseView (Albums & Artists grid + multi-filtering)
+        _browseView.QueryCatalogRequested += async req =>
+            await _ipc.SendAsync<LibraryCatalogSnapshot>(IpcCommands.QueryLibraryCatalog, req) ?? new LibraryCatalogSnapshot();
+        _browseView.PlayTracksRequested += async (tracks, idx, label, kind) =>
+            await EnqueueCustomSourceAsync(tracks, QueueInsertMode.PlayNow, idx, label, kind);
+        _browseView.ShuffleTracksRequested += async (tracks, label, kind) =>
+        {
+            await _ipc.SendAsync<QueueStateSnapshot>(IpcCommands.SetShuffle, true);
+            await EnqueueCustomSourceAsync(tracks, QueueInsertMode.PlayNow, -1, label, kind);
+        };
+        _browseView.EnqueueTracksRequested += async (tracks, mode, label, kind) =>
+            await EnqueueCustomSourceAsync(tracks, mode, 0, label, kind);
+        _browseView.AddToExistingPlaylistRequested += async (name, tracks) =>
+            await _ipc.SendAsync<List<PlaylistSummary>>(IpcCommands.AddToPlaylist, new AddToPlaylistRequest(name, tracks));
+        _browseView.AddToNewPlaylistRequested += async tracks => await CreateNewPlaylistInteractiveAsync(tracks);
 
         // Bottom player bar
         _bottomBar.PlayPauseClicked += async () => await _ipc.SendAsync<PlaybackStateSnapshot>(IpcCommands.PlayPause);
@@ -195,6 +215,7 @@ public partial class MainWindow
     {
         EnsureChromeInitialized();
         _trackListView.SetAvailablePlaylists(_playlists);
+        _browseView.SetAvailableSources(_folders, _playlists);
         _bottomBar.UpdateState(_playback);
         _queuePanel.UpdateQueue(_queue);
 
@@ -243,10 +264,15 @@ public partial class MainWindow
 
             case IpcEvents.LibraryChanged:
                 _trackListView.SetAvailablePlaylists(_playlists);
+                _browseView.SetAvailableSources(_folders, _playlists);
                 if (_activeViewKind == MiddleViewKind.TrackList)
                 {
                     if (_activeFolder != null) _ = OpenFolderViewAsync(_activeFolder);
                     else if (_activePlaylist != null) _ = OpenPlaylistViewAsync(_activePlaylist);
+                }
+                else if (_activeViewKind is MiddleViewKind.Albums or MiddleViewKind.Artists)
+                {
+                    _ = _browseView.RefreshAsync();
                 }
                 break;
 
@@ -310,6 +336,33 @@ public partial class MainWindow
         MiddleContentHost.Visibility = Visibility.Visible;
         EnsureSettingsViewCreated(section);
         MiddleContentHost.Content = _settingsView;
+    }
+
+    public async Task OpenCatalogBrowseViewAsync(CatalogBrowseKind kind)
+    {
+        CollapseExpandedIfOpen();
+        _activeViewKind = kind == CatalogBrowseKind.Artists ? MiddleViewKind.Artists : MiddleViewKind.Albums;
+        _activeFolder = null;
+        _activePlaylist = null;
+        Sidebar.SetActiveKey(kind == CatalogBrowseKind.Artists ? "artists" : "albums");
+        TopBarBorder.Visibility = Visibility.Collapsed;
+        MiddleWorkspaceBorder.Visibility = Visibility.Visible;
+        MiddleContentHost.Visibility = Visibility.Visible;
+        MiddleContentHost.Content = _browseView;
+
+        _browseView.SetAvailableSources(_folders, _playlists);
+        await _browseView.OpenModeAsync(kind);
+    }
+
+    partial void OnLibraryListsRefreshed()
+    {
+        if (!_chromeInitialized) return;
+        _trackListView.SetAvailablePlaylists(_playlists);
+        _browseView.SetAvailableSources(_folders, _playlists);
+        if (_activeViewKind is MiddleViewKind.Albums or MiddleViewKind.Artists)
+        {
+            _ = _browseView.RefreshAsync();
+        }
     }
 
     private void EnsureSettingsViewCreated(string? section)
@@ -533,6 +586,19 @@ public partial class MainWindow
         });
     }
 
+    private async Task EnqueueCustomSourceAsync(IReadOnlyList<TrackRef> tracks, QueueInsertMode mode, int startIndex, string sourceLabel, string sourceKind)
+    {
+        if (tracks.Count == 0) return;
+        await _ipc.SendAsync<QueueStateSnapshot>(IpcCommands.Enqueue, new EnqueueRequest
+        {
+            Mode = mode,
+            SourceLabel = sourceLabel,
+            SourceKind = sourceKind,
+            StartIndex = startIndex,
+            Tracks = tracks
+        });
+    }
+
     private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
@@ -546,7 +612,10 @@ public partial class MainWindow
         }
         if (ctrl && e.Key == Key.F)
         {
-            _topBar.FocusSearchBox();
+            if (_activeViewKind is MiddleViewKind.Albums or MiddleViewKind.Artists)
+                _browseView.FocusSearchBox();
+            else
+                _topBar.FocusSearchBox();
             e.Handled = true;
             return;
         }
@@ -565,6 +634,12 @@ public partial class MainWindow
         if (e.Key == Key.Escape && _isExpanded)
         {
             ToggleExpandedNowPlaying();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape && (_activeViewKind is MiddleViewKind.Albums or MiddleViewKind.Artists) && _browseView.IsInDetailView)
+        {
+            _browseView.ExitDetailView();
             e.Handled = true;
             return;
         }
@@ -638,6 +713,7 @@ public partial class MainWindow
         _bottomBar.ApplyLocalization();
         _queuePanel.ApplyLocalization();
         _trackListView.ApplyLocalization();
+        _browseView.ApplyLocalization();
         _expandedView?.ApplyLocalization();
         (_settingsView as ILocalizableView)?.ApplyLocalization();
     }

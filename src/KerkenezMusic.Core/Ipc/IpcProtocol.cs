@@ -63,6 +63,7 @@ public static class IpcCommands
     public const string RescanFolders = "rescan_folders";
     public const string GetFolderTracks = "get_folder_tracks";
     public const string SearchAllLocal = "search_all_local";
+    public const string QueryLibraryCatalog = "query_library_catalog";
 
     public const string GetPlaylists = "get_playlists";
     public const string CreatePlaylist = "create_playlist";

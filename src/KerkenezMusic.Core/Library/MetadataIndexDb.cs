@@ -258,6 +258,27 @@ public sealed class MetadataIndexDb
         return list;
     }
 
+    public IReadOnlyList<(TrackRef Track, string FolderId)> GetAllTracksWithFolderId()
+    {
+        var list = new List<(TrackRef, string)>();
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT full_path, file_size, title, artist, album, album_artist,
+                   track_number, year, genre, duration_ms, codec, bitrate_kbps,
+                   sample_rate_hz, bit_depth, channels, has_embedded_art, has_embedded_lyrics, added_utc, folder_id
+            FROM tracks
+            ORDER BY album COLLATE NOCASE, track_number, title COLLATE NOCASE;
+            """;
+
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            list.Add((ReadTrack(reader), reader.GetString(18)));
+        }
+        return list;
+    }
+
     public TrackRef? GetByPath(string fullPath)
     {
         using var conn = OpenConnection();

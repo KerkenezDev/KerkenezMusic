@@ -695,6 +695,10 @@ public sealed class DaemonHost : IDisposable
                 string q = payload?.GetString() ?? "";
                 return _indexDb.SearchLocal(q);
 
+            case IpcCommands.QueryLibraryCatalog:
+                var catReq = Deserialize<CatalogFilterRequest>(payload) ?? new CatalogFilterRequest();
+                return BuildLibraryCatalog(catReq);
+
             case IpcCommands.GetPlaylists:
                 return _playlistStore.GetPlaylists();
 
@@ -850,6 +854,39 @@ public sealed class DaemonHost : IDisposable
         {
             await _scanner.ScanFolderAsync(f);
         }
+    }
+
+    private LibraryCatalogSnapshot BuildLibraryCatalog(CatalogFilterRequest req)
+    {
+        var activeFolderIds = GetEffectiveWatchedFolders()
+            .Select(f => f.Id)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var indexed = _indexDb.GetAllTracksWithFolderId()
+            .Where(x => activeFolderIds.Contains(x.FolderId))
+            .ToList();
+
+        var playlistMap = new Dictionary<string, IReadOnlyList<TrackRef>>(StringComparer.OrdinalIgnoreCase);
+        if (req.PlaylistNames.Count > 0)
+        {
+            foreach (string name in req.PlaylistNames)
+            {
+                if (string.IsNullOrWhiteSpace(name) || playlistMap.ContainsKey(name))
+                    continue;
+                var items = _playlistStore.GetTracks(name, _indexDb.GetByPath);
+                playlistMap[name] = items.Select(i => i.Track).ToList();
+            }
+        }
+        else if (req.FolderIds.Count == 0)
+        {
+            foreach (var pl in _playlistStore.GetPlaylists())
+            {
+                var items = _playlistStore.GetTracks(pl.Name, _indexDb.GetByPath);
+                playlistMap[pl.Name] = items.Select(i => i.Track).ToList();
+            }
+        }
+
+        return LibraryCatalogAggregator.Build(indexed, playlistMap, req);
     }
 
     private CacheStatsInfo GetCacheStatsInternal()

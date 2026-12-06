@@ -52,6 +52,7 @@ public partial class TrackListView : UserControl
     private CancellationTokenSource? _thumbLoadCts;
     private Point _dragStartPoint;
     private bool _isCustomPlaylist;
+    private bool _allowSaveFolderAsPlaylist = true;
     private IReadOnlyList<PlaylistSummary> _availablePlaylists = Array.Empty<PlaylistSummary>();
 
     public FontFamily IconFont { get; } = IconFontHelper.GetIconFontFamily();
@@ -94,9 +95,10 @@ public partial class TrackListView : UserControl
         HdrDuration.Text = Lang.T(StringKeys.ColDuration);
     }
 
-    public void SetTracks(IReadOnlyList<TrackRef> tracks, bool isCustomPlaylist, IReadOnlyList<int>? playlistPositions = null)
+    public void SetTracks(IReadOnlyList<TrackRef> tracks, bool isCustomPlaylist, IReadOnlyList<int>? playlistPositions = null, bool allowSaveFolderAsPlaylist = true)
     {
         _isCustomPlaylist = isCustomPlaylist;
+        _allowSaveFolderAsPlaylist = allowSaveFolderAsPlaylist;
         _thumbLoadCts?.Cancel();
         _thumbLoadCts = new CancellationTokenSource();
 
@@ -238,7 +240,10 @@ public partial class TrackListView : UserControl
 
         if (!_isCustomPlaylist)
         {
-            TrackContextMenu.Items.Add(MakeItem(Lang.T(StringKeys.CtxSaveFolderAsPlaylist), () => SaveFolderAsPlaylistRequested?.Invoke()));
+            if (_allowSaveFolderAsPlaylist)
+            {
+                TrackContextMenu.Items.Add(MakeItem(Lang.T(StringKeys.CtxSaveFolderAsPlaylist), () => SaveFolderAsPlaylistRequested?.Invoke()));
+            }
         }
         else
         {

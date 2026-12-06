@@ -61,17 +61,18 @@ public sealed class CoverArtExtractor
         return null;
     }
 
-    public string GetThumbnailCachePath(string trackUri)
+    public string GetThumbnailCachePath(string trackUri, int size = 48)
     {
         byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(trackUri.ToLowerInvariant()));
         string hex = Convert.ToHexString(hash)[..24];
-        return Path.Combine(_paths.ThumbsCacheFolder, hex + ".png");
+        string suffix = size == 48 ? ".png" : $"_{size}.png";
+        return Path.Combine(_paths.ThumbsCacheFolder, hex + suffix);
     }
 
     public async Task<string?> GetOrCreateThumbnailPathAsync(string localTrackPath, int size = 48, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(localTrackPath)) return null;
-        string thumbPath = GetThumbnailCachePath(localTrackPath);
+        string thumbPath = GetThumbnailCachePath(localTrackPath, size);
         if (File.Exists(thumbPath)) return thumbPath;
 
         byte[]? rawBytes = ExtractFullResolutionBytes(localTrackPath);

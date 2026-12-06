@@ -18,12 +18,16 @@ public sealed class ThumbnailLruCache
         _extractor = new CoverArtExtractor();
     }
 
-    public BitmapSource? TryGetCached(string trackUri)
+    private static string MakeKey(string trackUri, int size)
+        => size == 48 ? trackUri : $"{trackUri}|{size}";
+
+    public BitmapSource? TryGetCached(string trackUri, int size = 48)
     {
         if (string.IsNullOrWhiteSpace(trackUri)) return null;
+        string key = MakeKey(trackUri, size);
         lock (_lock)
         {
-            if (_map.TryGetValue(trackUri, out var node))
+            if (_map.TryGetValue(key, out var node))
             {
                 _lru.Remove(node);
                 _lru.AddFirst(node);
@@ -33,23 +37,27 @@ public sealed class ThumbnailLruCache
         return null;
     }
 
-    public async Task<BitmapSource?> GetOrLoadAsync(string trackUri, CancellationToken ct = default)
+    public Task<BitmapSource?> GetOrLoadAsync(string trackUri, CancellationToken ct = default)
+        => GetOrLoadAsync(trackUri, 48, ct);
+
+    public async Task<BitmapSource?> GetOrLoadAsync(string trackUri, int size, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(trackUri)) return null;
-        var cached = TryGetCached(trackUri);
+        var cached = TryGetCached(trackUri, size);
         if (cached != null) return cached;
 
-        string? thumbPath = await Task.Run(() => _extractor.GetOrCreateThumbnailPathAsync(trackUri, 48, ct), ct);
+        string? thumbPath = await Task.Run(() => _extractor.GetOrCreateThumbnailPathAsync(trackUri, size, ct), ct);
         BitmapSource? bmp = null;
 
         if (!string.IsNullOrWhiteSpace(thumbPath) && File.Exists(thumbPath))
         {
-            bmp = await Task.Run(() => LoadFrozenBitmap(thumbPath, 48), ct);
+            bmp = await Task.Run(() => LoadFrozenBitmap(thumbPath, size), ct);
         }
 
+        string key = MakeKey(trackUri, size);
         lock (_lock)
         {
-            if (_map.TryGetValue(trackUri, out var existing))
+            if (_map.TryGetValue(key, out var existing))
             {
                 _lru.Remove(existing);
                 _lru.AddFirst(existing);
@@ -63,9 +71,9 @@ public sealed class ThumbnailLruCache
                 _map.Remove(tail.Value.Key);
             }
 
-            var node = new LinkedListNode<(string, BitmapSource?)>((trackUri, bmp));
+            var node = new LinkedListNode<(string, BitmapSource?)>((key, bmp));
             _lru.AddFirst(node);
-            _map[trackUri] = node;
+            _map[key] = node;
         }
 
         return bmp;

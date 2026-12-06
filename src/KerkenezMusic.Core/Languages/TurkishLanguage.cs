@@ -12,6 +12,8 @@ public sealed class TurkishLanguage : BaseLanguage
         Set(StringKeys.AppTitle, "Kerkenez Müzik");
         Set(StringKeys.NavFolders, "Klasörler");
         Set(StringKeys.NavPlaylists, "Çalma Listeleri");
+        Set(StringKeys.NavAlbums, "Albümler");
+        Set(StringKeys.NavArtists, "Sanatçılar");
         Set(StringKeys.NavSettings, "Ayarlar");
         Set(StringKeys.NavAddFolder, "Klasör Ekle");
         Set(StringKeys.NavSetRootFolder, "Kök Klasör Seç...");
@@ -33,6 +35,30 @@ public sealed class TurkishLanguage : BaseLanguage
         Set(StringKeys.SortAlbum, "Albüm");
         Set(StringKeys.SortDuration, "Süre");
         Set(StringKeys.SortDateAdded, "Eklenme Tarihi");
+        Set(StringKeys.SortName, "Ad");
+        Set(StringKeys.SortTrackCount, "Parça Sayısı");
+        Set(StringKeys.SortYear, "Yıl");
+
+        Set(StringKeys.BrowseSearchAlbums, "Albüm, sanatçı, tür ara...");
+        Set(StringKeys.BrowseSearchArtists, "Sanatçı, albüm, tür ara...");
+        Set(StringKeys.BrowseFilters, "Filtreler");
+        Set(StringKeys.BrowseClearFilters, "Temizle");
+        Set(StringKeys.BrowseFilterFolders, "Klasörler");
+        Set(StringKeys.BrowseFilterPlaylists, "Çalma Listeleri");
+        Set(StringKeys.BrowseFilterGenres, "Türler");
+        Set(StringKeys.BrowseNoGenres, "Mevcut seçimde tür meta verisi yok");
+        Set(StringKeys.BrowseAllLibrary, "Tüm Kütüphane");
+        Set(StringKeys.BrowseFiltered, "Filtrelendi");
+        Set(StringKeys.BrowseEmptyAlbums, "Mevcut filtrelere uyan albüm bulunamadı.");
+        Set(StringKeys.BrowseEmptyArtists, "Mevcut filtrelere uyan sanatçı bulunamadı.");
+        Set(StringKeys.BrowseUnknownAlbum, "Bilinmeyen Albüm");
+        Set(StringKeys.BrowseUnknownArtist, "Bilinmeyen Sanatçı");
+        Set(StringKeys.BrowseVariousArtists, "Çeşitli Sanatçılar");
+        Set(StringKeys.BrowseTracksCount, "{0} parça");
+        Set(StringKeys.BrowseAlbumsCount, "{0} albüm");
+        Set(StringKeys.BrowseArtistsCount, "{0} sanatçı");
+        Set(StringKeys.BrowseBackToAlbums, "Albümler");
+        Set(StringKeys.BrowseBackToArtists, "Sanatçılar");
 
         Set(StringKeys.ColTitle, "Başlık");
         Set(StringKeys.ColArtist, "Sanatçı");

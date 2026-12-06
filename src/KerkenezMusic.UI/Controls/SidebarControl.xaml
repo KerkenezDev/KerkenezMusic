@@ -191,6 +191,39 @@
                         </Grid>
                     </Button>
                 </StackPanel>
+
+                <!-- 3. Albums & Artists Library Views -->
+                <Border Height="1" Background="{StaticResource HairlineBorderBrush}" Margin="6,4,6,8" />
+
+                <Button x:Name="BtnAlbums"
+                        Style="{StaticResource SidebarNavRowStyle}"
+                        Click="BtnAlbums_Click">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="4" />
+                            <ColumnDefinition Width="22" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="IndAlbums" Grid.Column="0" Width="3" Height="16" CornerRadius="1.5" Background="Transparent" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                        <TextBlock x:Name="IconAlbums" Grid.Column="1" Text="&#xE93C;" FontSize="14.5" VerticalAlignment="Center" HorizontalAlignment="Left" Foreground="{StaticResource TextPrimaryBrush}" Margin="4,0,0,0" />
+                        <TextBlock x:Name="LblAlbums" Grid.Column="2" Text="Albums" Margin="6,0,0,0" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                    </Grid>
+                </Button>
+
+                <Button x:Name="BtnArtists"
+                        Style="{StaticResource SidebarNavRowStyle}"
+                        Click="BtnArtists_Click">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="4" />
+                            <ColumnDefinition Width="22" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="IndArtists" Grid.Column="0" Width="3" Height="16" CornerRadius="1.5" Background="Transparent" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                        <TextBlock x:Name="IconArtists" Grid.Column="1" Text="&#xE77B;" FontSize="14.5" VerticalAlignment="Center" HorizontalAlignment="Left" Foreground="{StaticResource TextPrimaryBrush}" Margin="4,0,0,0" />
+                        <TextBlock x:Name="LblArtists" Grid.Column="2" Text="Artists" Margin="6,0,0,0" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                    </Grid>
+                </Button>
             </StackPanel>
         </ScrollViewer>
 

@@ -5,6 +5,8 @@ public static class StringKeys
     public const string AppTitle = "AppTitle";
     public const string NavFolders = "NavFolders";
     public const string NavPlaylists = "NavPlaylists";
+    public const string NavAlbums = "NavAlbums";
+    public const string NavArtists = "NavArtists";
     public const string NavSettings = "NavSettings";
     public const string NavAddFolder = "NavAddFolder";
     public const string NavSetRootFolder = "NavSetRootFolder";
@@ -26,6 +28,30 @@ public static class StringKeys
     public const string SortAlbum = "SortAlbum";
     public const string SortDuration = "SortDuration";
     public const string SortDateAdded = "SortDateAdded";
+    public const string SortName = "SortName";
+    public const string SortTrackCount = "SortTrackCount";
+    public const string SortYear = "SortYear";
+
+    public const string BrowseSearchAlbums = "BrowseSearchAlbums";
+    public const string BrowseSearchArtists = "BrowseSearchArtists";
+    public const string BrowseFilters = "BrowseFilters";
+    public const string BrowseClearFilters = "BrowseClearFilters";
+    public const string BrowseFilterFolders = "BrowseFilterFolders";
+    public const string BrowseFilterPlaylists = "BrowseFilterPlaylists";
+    public const string BrowseFilterGenres = "BrowseFilterGenres";
+    public const string BrowseNoGenres = "BrowseNoGenres";
+    public const string BrowseAllLibrary = "BrowseAllLibrary";
+    public const string BrowseFiltered = "BrowseFiltered";
+    public const string BrowseEmptyAlbums = "BrowseEmptyAlbums";
+    public const string BrowseEmptyArtists = "BrowseEmptyArtists";
+    public const string BrowseUnknownAlbum = "BrowseUnknownAlbum";
+    public const string BrowseUnknownArtist = "BrowseUnknownArtist";
+    public const string BrowseVariousArtists = "BrowseVariousArtists";
+    public const string BrowseTracksCount = "BrowseTracksCount";
+    public const string BrowseAlbumsCount = "BrowseAlbumsCount";
+    public const string BrowseArtistsCount = "BrowseArtistsCount";
+    public const string BrowseBackToAlbums = "BrowseBackToAlbums";
+    public const string BrowseBackToArtists = "BrowseBackToArtists";
 
     public const string ColTitle = "ColTitle";
     public const string ColArtist = "ColArtist";
