@@ -149,6 +149,11 @@ public partial class SidebarControl : UserControl
         RefreshPlaylistItems();
     }
 
+    public void SetHasDefaultRootFolder(bool hasRootFolder)
+    {
+        BtnSetRootFolder.Visibility = hasRootFolder ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private void RefreshFolderItems()
     {
         FoldersItemsControl.ItemsSource = _rawFolders.Select(f => new SidebarFolderItemVm

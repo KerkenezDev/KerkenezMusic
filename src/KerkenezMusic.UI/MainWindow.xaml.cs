@@ -138,6 +138,7 @@ public partial class MainWindow : Window
         Sidebar.SetCollapsed(_settings.CollapseSidebarByDefault, animate: false);
         Sidebar.SetFolders(_folders);
         Sidebar.SetPlaylists(_playlists);
+        Sidebar.SetHasDefaultRootFolder(!string.IsNullOrWhiteSpace(_settings.DefaultLibraryRootFolder));
 
         SetQueuePanelVisible(_settings.ShowQueuePanelByDefault);
         _backdrop.ApplyPalette(_playback.Palette, _settings);
@@ -171,6 +172,7 @@ public partial class MainWindow : Window
                 if (s != null)
                 {
                     _settings = s;
+                    Sidebar.SetHasDefaultRootFolder(!string.IsNullOrWhiteSpace(s.DefaultLibraryRootFolder));
                     LanguageManager.Instance.InitializeFromCultureOrConfig(s.Language);
                     _backdrop.ApplyPalette(_playback.Palette, _settings);
                     if (_isQueueVisible)
