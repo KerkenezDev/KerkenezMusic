@@ -1,0 +1,178 @@
+<UserControl x:Class="KerkenezMusic.UI.Views.ExpandedNowPlayingView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent">
+    <!-- Full-bleed box-free composition sitting directly on the radial cover-art gradient -->
+    <Grid Margin="0">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="0.37*" MinWidth="215" MaxWidth="340" />
+            <ColumnDefinition Width="0.63*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Left Column: Top Collapse Chevron + Cover Art + Direct Track & Audio Details -->
+        <Grid Grid.Column="0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Minimal un-expand chevron at top-left -->
+            <Button x:Name="BtnCollapse"
+                    Grid.Row="0"
+                    Style="{StaticResource GhostIconButtonStyle}"
+                    HorizontalAlignment="Left"
+                    Width="34" Height="28"
+                    Margin="12,8,0,0"
+                    Click="BtnBack_Click">
+                <TextBlock x:Name="IconCollapse" Text="&#xE70D;" FontSize="13.5" Foreground="#C0FFFFFF" />
+            </Button>
+
+            <!-- Vertically balanced Cover + Direct-on-background Metadata -->
+            <Grid Grid.Row="1" Margin="24,4,12,24">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="0.2*" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="0.28*" />
+                </Grid.RowDefinitions>
+
+                <Viewbox Grid.Row="1"
+                         Stretch="Uniform"
+                         MaxWidth="290"
+                         MaxHeight="290"
+                         HorizontalAlignment="Left"
+                         VerticalAlignment="Bottom"
+                         Margin="0,0,0,18">
+                    <Grid Width="290" Height="290">
+                        <Grid.Effect>
+                            <DropShadowEffect Color="Black" BlurRadius="32" ShadowDepth="10" Opacity="0.52" />
+                        </Grid.Effect>
+                        <Border x:Name="CoverPlaceholderBg"
+                                CornerRadius="10"
+                                Background="#2414161E"
+                                ClipToBounds="True">
+                            <TextBlock x:Name="IconPlaceholder" Text="&#xE8D6;" FontSize="68" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#60FFFFFF" />
+                        </Border>
+                        <Border CornerRadius="10" ClipToBounds="True">
+                            <Image x:Name="ImgFullCover" Stretch="UniformToFill" />
+                        </Border>
+                    </Grid>
+                </Viewbox>
+
+                <!-- Direct-on-gradient metadata & clean audio specs (no box, no pill borders) -->
+                <StackPanel Grid.Row="2" HorizontalAlignment="Left">
+                    <TextBlock x:Name="TxtTitle"
+                               Text="Nothing Playing"
+                               FontSize="21"
+                               FontWeight="Bold"
+                               Foreground="#FFFFFFFF"
+                               TextWrapping="Wrap"
+                               MaxHeight="58"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="TxtArtistAlbum"
+                               Text=""
+                               FontSize="13.5"
+                               FontWeight="Medium"
+                               Foreground="#CCFFFFFF"
+                               Margin="0,4,0,0"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="TxtTechSummary"
+                               Text=""
+                               FontSize="11.5"
+                               Foreground="#88FFFFFF"
+                               Margin="0,12,0,0"
+                               TextWrapping="Wrap"
+                               LineHeight="18" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+
+        <!-- Right Column: Wide Box-Free Lyrics with Scrollbar Flush at Far-Right Edge -->
+        <Grid Grid.Column="1" Margin="0">
+            <ListBox x:Name="SyncedLyricsList"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     Margin="0"
+                     Padding="36,40,28,48"
+                     VirtualizingPanel.ScrollUnit="Pixel"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     PreviewMouseWheel="Lyrics_ManualScroll"
+                     Visibility="Collapsed">
+                <ListBox.OpacityMask>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#00000000" Offset="0" />
+                        <GradientStop Color="#FF000000" Offset="0.05" />
+                        <GradientStop Color="#FF000000" Offset="0.95" />
+                        <GradientStop Color="#00000000" Offset="1" />
+                    </LinearGradientBrush>
+                </ListBox.OpacityMask>
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Left" />
+                        <Setter Property="Background" Value="Transparent" />
+                        <Setter Property="Padding" Value="10,7" />
+                        <Setter Property="Cursor" Value="Hand" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#14FFFFFF" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Text}"
+                                   TextWrapping="Wrap"
+                                   FontSize="{Binding FontSize}"
+                                   FontWeight="{Binding FontWeight}"
+                                   Foreground="{Binding Foreground}"
+                                   MouseLeftButtonUp="SyncedLine_Click"
+                                   Tag="{Binding TimestampMs}" />
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <ScrollViewer x:Name="PlainLyricsScroll"
+                          Margin="0"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          Visibility="Collapsed">
+                <ScrollViewer.OpacityMask>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#00000000" Offset="0" />
+                        <GradientStop Color="#FF000000" Offset="0.05" />
+                        <GradientStop Color="#FF000000" Offset="0.95" />
+                        <GradientStop Color="#00000000" Offset="1" />
+                    </LinearGradientBrush>
+                </ScrollViewer.OpacityMask>
+                <TextBlock x:Name="TxtPlainLyrics"
+                           Margin="40,44,32,48"
+                           FontSize="17.5"
+                           LineHeight="32"
+                           TextWrapping="Wrap"
+                           Foreground="#D8FFFFFF" />
+            </ScrollViewer>
+
+            <Grid x:Name="NoLyricsPanel" Margin="40,0,36,0">
+                <TextBlock x:Name="TxtNoLyrics"
+                           Text="No embedded or sidecar (.lrc) lyrics found for this track."
+                           FontSize="14.5"
+                           Foreground="#58FFFFFF"
+                           HorizontalAlignment="Left"
+                           VerticalAlignment="Center"
+                           TextWrapping="Wrap"
+                           MaxWidth="360" />
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -1,0 +1,644 @@
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using KerkenezMusic.Core.Ipc;
+using KerkenezMusic.Core.Languages;
+using KerkenezMusic.Core.Models;
+using KerkenezMusic.Core.Services;
+using KerkenezMusic.UI.Controls;
+using KerkenezMusic.UI.Dialogs;
+using KerkenezMusic.UI.Views;
+using Microsoft.Win32;
+
+namespace KerkenezMusic.UI;
+
+public partial class MainWindow
+{
+    private enum MiddleViewKind { TrackList, Settings }
+
+    private static readonly CubicEase ExpandEase = new() { EasingMode = EasingMode.EaseOut };
+
+    private readonly TopBarControl _topBar = new();
+    private readonly BottomPlayerBar _bottomBar = new();
+    private readonly QueuePanelControl _queuePanel = new();
+    private readonly TrackListView _trackListView = new();
+
+    private ExpandedNowPlayingView? _expandedView;
+    private Control? _settingsView;
+
+    private bool _isExpanded;
+    private int _expandAnimVersion;
+    private MiddleViewKind _activeViewKind = MiddleViewKind.TrackList;
+    private WatchedFolder? _activeFolder;
+    private PlaylistSummary? _activePlaylist;
+    private IReadOnlyList<TrackRef> _loadedViewTracks = Array.Empty<TrackRef>();
+    private IReadOnlyList<int> _loadedViewPositions = Array.Empty<int>();
+    private bool _chromeInitialized;
+
+    private void EnsureChromeInitialized()
+    {
+        if (_chromeInitialized) return;
+        _chromeInitialized = true;
+
+        _bottomBar.SetThumbnailCache(_thumbCache);
+        _bottomBar.UpdateQueueVisibleState(_isQueueVisible);
+        _trackListView.SetThumbnailCache(_thumbCache);
+        _queuePanel.SetThumbnailCache(_thumbCache);
+
+        TopBarHost.Content = _topBar;
+        MiddleContentHost.Content = _trackListView;
+        QueuePanelHost.Content = _queuePanel;
+        BottomBarHost.Content = _bottomBar;
+
+        WireNavigationAndPlaybackControls();
+        PreviewKeyDown += MainWindow_PreviewKeyDown;
+    }
+
+    private void WireNavigationAndPlaybackControls()
+    {
+        // Sidebar navigation
+        Sidebar.FolderSelected += async f => await OpenFolderViewAsync(f);
+        Sidebar.PlaylistSelected += async p => await OpenPlaylistViewAsync(p);
+        Sidebar.SettingsSelected += () => OpenSettingsView();
+
+        // Bottom player bar
+        _bottomBar.PlayPauseClicked += async () => await _ipc.SendAsync<PlaybackStateSnapshot>(IpcCommands.PlayPause);
+        _bottomBar.NextClicked += async () => await _ipc.SendAsync<PlaybackStateSnapshot>(IpcCommands.Next);
+        _bottomBar.PrevClicked += async () => await _ipc.SendAsync<PlaybackStateSnapshot>(IpcCommands.Previous);
+        _bottomBar.ShuffleClicked += async () => await _ipc.SendAsync<QueueStateSnapshot>(IpcCommands.SetShuffle, !_playback.IsShuffled);
+        _bottomBar.RepeatClicked += async () => await _ipc.SendAsync<QueueStateSnapshot>(IpcCommands.CycleRepeat);
+        _bottomBar.SeekCommitted += ms => _ = RequestSeekAsync(ms);
+        _bottomBar.VolumeChangedRequested += async vol => await _ipc.SendAsync(IpcCommands.SetVolume, vol);
+        _bottomBar.MuteClicked += async () => await _ipc.SendAsync(IpcCommands.SetMute, !_playback.IsMuted);
+        _bottomBar.QueueToggleClicked += () => SetQueuePanelVisible(!_isQueueVisible);
+        _bottomBar.ExpandToggleClicked += ToggleExpandedNowPlaying;
+
+        // Top bar
+        _topBar.ToggleQueueClicked += () => SetQueuePanelVisible(!_isQueueVisible);
+        _topBar.SearchChanged += async (q, allLocal) => await ApplySearchAndSortAsync(q, allLocal);
+        _topBar.SortChanged += (_, _) => ApplyFilterAndSortToCurrentTracks();
+        _topBar.PlayAllClicked += async () => await EnqueueCurrentViewAsync(QueueInsertMode.PlayNow, 0);
+        _topBar.ShuffleAllClicked += async () =>
+        {
+            await _ipc.SendAsync<QueueStateSnapshot>(IpcCommands.SetShuffle, true);
+            await EnqueueCurrentViewAsync(QueueInsertMode.PlayNow, -1);
+        };
+        _topBar.MixIntoQueueClicked += async () => await EnqueueCurrentViewAsync(QueueInsertMode.MixAndShuffle, 0);
+        _topBar.SelPlayNextClicked += async () => await EnqueueSelectionAsync(QueueInsertMode.PlayNext);
+        _topBar.SelAppendClicked += async () => await EnqueueSelectionAsync(QueueInsertMode.Append);
+        _topBar.SelAddToPlaylistClicked += async () =>
+        {
+            var sel = _trackListView.GetSelectedTracks();
+            if (sel.Count > 0) await CreateNewPlaylistInteractiveAsync(sel);
+        };
+        _topBar.SelRemoveClicked += async () =>
+        {
+            if (_activePlaylist == null) return;
+            var pos = _trackListView.GetSelectedPlaylistPositions();
+            if (pos.Count > 0)
+            {
+                await _ipc.SendAsync<List<PlaylistTrackItem>>(IpcCommands.RemoveFromPlaylist, new RemoveFromPlaylistRequest(_activePlaylist.Name, pos));
+                await OpenPlaylistViewAsync(_activePlaylist);
+            }
+        };
+
+        // TrackListView
+        _trackListView.SelectionCountChanged += cnt => _topBar.UpdateSelectionBar(cnt, _activePlaylist != null);
+        _trackListView.PlayRequestedAt += async (idx, tracks) => await EnqueueTracksAsync(tracks, QueueInsertMode.PlayNow, idx);
+        _trackListView.PlayNextRequested += async tracks => await EnqueueTracksAsync(tracks, QueueInsertMode.PlayNext, 0);
+        _trackListView.AppendRequested += async tracks => await EnqueueTracksAsync(tracks, QueueInsertMode.Append, 0);
+        _trackListView.MixAndShuffleRequested += async tracks => await EnqueueTracksAsync(tracks, QueueInsertMode.MixAndShuffle, 0);
+        _trackListView.AddToExistingPlaylistRequested += async (name, tracks) =>
+            await _ipc.SendAsync<List<PlaylistSummary>>(IpcCommands.AddToPlaylist, new AddToPlaylistRequest(name, tracks));
+        _trackListView.AddToNewPlaylistRequested += async tracks => await CreateNewPlaylistInteractiveAsync(tracks);
+        _trackListView.SaveFolderAsPlaylistRequested += async () =>
+        {
+            if (_activeFolder == null) return;
+            var dlg = new TextInputDialog(Lang.T(StringKeys.CtxSaveFolderAsPlaylist), Lang.T(StringKeys.PromptPlaylistNameLabel), _activeFolder.Name) { Owner = this };
+            if (dlg.ShowDialog() == true)
+                await _ipc.SendAsync<PlaylistSummary>(IpcCommands.SaveFolderAsPlaylist, new SaveFolderAsPlaylistRequest(_activeFolder.Id, dlg.ResponseText));
+        };
+        _trackListView.RemoveFromPlaylistRequested += async positions =>
+        {
+            if (_activePlaylist == null) return;
+            await _ipc.SendAsync<List<PlaylistTrackItem>>(IpcCommands.RemoveFromPlaylist, new RemoveFromPlaylistRequest(_activePlaylist.Name, positions));
+            await OpenPlaylistViewAsync(_activePlaylist);
+        };
+        _trackListView.ReorderPlaylistRequested += async (positions, targetPos) =>
+        {
+            if (_activePlaylist == null) return;
+            await _ipc.SendAsync<List<PlaylistTrackItem>>(IpcCommands.ReorderPlaylist, new ReorderPlaylistRequest(_activePlaylist.Name, positions, targetPos));
+            await OpenPlaylistViewAsync(_activePlaylist);
+        };
+        _trackListView.DeduplicatePlaylistRequested += async () =>
+        {
+            if (_activePlaylist == null) return;
+            await _ipc.SendAsync<int>(IpcCommands.DeduplicatePlaylist, _activePlaylist.Name);
+            await OpenPlaylistViewAsync(_activePlaylist);
+        };
+        _trackListView.RelinkTrackRequested += async pos =>
+        {
+            if (_activePlaylist == null) return;
+            var ofd = new OpenFileDialog { Title = Lang.T(StringKeys.CtxRelinkFile) };
+            if (ofd.ShowDialog(this) == true)
+            {
+                await _ipc.SendAsync<List<PlaylistTrackItem>>(IpcCommands.RelinkPlaylistTrack, new RelinkTrackRequest(_activePlaylist.Name, pos, ofd.FileName));
+                await OpenPlaylistViewAsync(_activePlaylist);
+            }
+        };
+        _trackListView.PruneUnavailableRequested += async () =>
+        {
+            if (_activePlaylist == null) return;
+            await _ipc.SendAsync<int>(IpcCommands.PruneUnavailablePlaylistTracks, _activePlaylist.Name);
+            await OpenPlaylistViewAsync(_activePlaylist);
+        };
+        _trackListView.ImportM3uRequested += async () =>
+        {
+            var ofd = new OpenFileDialog { Filter = "M3U Playlists|*.m3u;*.m3u8" };
+            if (ofd.ShowDialog(this) == true)
+            {
+                var summary = await _ipc.SendAsync<PlaylistSummary>(IpcCommands.ImportM3u, new ImportM3uRequest(ofd.FileName));
+                if (summary != null) await OpenPlaylistViewAsync(summary);
+            }
+        };
+        _trackListView.ExportM3uRequested += async () =>
+        {
+            if (_activePlaylist == null) return;
+            var sfd = new SaveFileDialog { Filter = "M3U8 Playlist|*.m3u8|M3U Playlist|*.m3u", FileName = _activePlaylist.Name + ".m3u8" };
+            if (sfd.ShowDialog(this) == true)
+                await _ipc.SendAsync<bool>(IpcCommands.ExportM3u, new ExportM3uRequest(_activePlaylist.Name, sfd.FileName));
+        };
+
+        // QueuePanelControl
+        _queuePanel.JumpToIndexRequested += async idx => await _ipc.SendAsync<PlaybackStateSnapshot>(IpcCommands.PlayEntryAt, idx);
+        _queuePanel.RemoveSourceGroupRequested += async gid => await _ipc.SendAsync<QueueStateSnapshot>(IpcCommands.RemoveSourceGroup, gid);
+        _queuePanel.ReorderEntriesRequested += async (ids, target) =>
+            await _ipc.SendAsync<QueueStateSnapshot>(IpcCommands.ReorderQueue, new ReorderQueueRequest { EntryIds = ids, TargetIndex = target });
+        _queuePanel.MoveToPlayNextRequested += async ids => await _ipc.SendAsync<QueueStateSnapshot>(IpcCommands.MoveToPlayNext, ids);
+        _queuePanel.RemoveEntriesRequested += async ids => await _ipc.SendAsync<QueueStateSnapshot>(IpcCommands.RemoveQueueEntries, ids);
+        _queuePanel.ShuffleRemainingRequested += async () => await _ipc.SendAsync<QueueStateSnapshot>(IpcCommands.ShuffleRemaining);
+        _queuePanel.ClearUpcomingRequested += async () => await _ipc.SendAsync<QueueStateSnapshot>(IpcCommands.ClearUpcoming);
+        _queuePanel.SaveQueueAsPlaylistRequested += async () =>
+        {
+            var dlg = new TextInputDialog(Lang.T(StringKeys.QueueSaveAsPlaylist), Lang.T(StringKeys.PromptPlaylistNameLabel), "Queue Mix") { Owner = this };
+            if (dlg.ShowDialog() == true)
+                await _ipc.SendAsync<PlaylistSummary>(IpcCommands.SaveQueueAsPlaylist, dlg.ResponseText);
+        };
+    }
+
+    partial void OnStateHydrated(FullStateHydration h)
+    {
+        EnsureChromeInitialized();
+        _trackListView.SetAvailablePlaylists(_playlists);
+        _bottomBar.UpdateState(_playback);
+        _queuePanel.UpdateQueue(_queue);
+
+        if (_folders.Count > 0)
+        {
+            Sidebar.SetActiveKey($"folder:{_folders[0].Id}");
+            _ = OpenFolderViewAsync(_folders[0]);
+        }
+        else if (_playlists.Count > 0)
+        {
+            Sidebar.SetActiveKey($"playlist:{_playlists[0].Name}");
+            _ = OpenPlaylistViewAsync(_playlists[0]);
+        }
+        else
+        {
+            _topBar.SetHeader(Lang.T(StringKeys.AppTitle), "", showQuickActions: true);
+        }
+    }
+
+    partial void OnIpcEventDispatched(string eventName, JsonElement? payload)
+    {
+        if (!_chromeInitialized) return;
+
+        switch (eventName)
+        {
+            case IpcEvents.PlaybackChanged:
+                _bottomBar.UpdateState(_playback);
+                _expandedView?.UpdateState(_playback, _isExpanded);
+                break;
+
+            case IpcEvents.PositionTick when payload.HasValue:
+                long posMs = payload.Value.TryGetProperty("positionMs", out var p) ? p.GetInt64() : 0;
+                long durMs = payload.Value.TryGetProperty("durationMs", out var d) ? d.GetInt64() : 0;
+                _playback = _playback with
+                {
+                    PositionMs = posMs,
+                    DurationMs = durMs > 0 ? durMs : _playback.DurationMs
+                };
+                _bottomBar.UpdatePosition(posMs, durMs);
+                _expandedView?.UpdateActiveLyricPosition(posMs);
+                break;
+
+            case IpcEvents.QueueChanged:
+                _queuePanel.UpdateQueue(_queue);
+                break;
+
+            case IpcEvents.LibraryChanged:
+                _trackListView.SetAvailablePlaylists(_playlists);
+                if (_activeViewKind == MiddleViewKind.TrackList)
+                {
+                    if (_activeFolder != null) _ = OpenFolderViewAsync(_activeFolder);
+                    else if (_activePlaylist != null) _ = OpenPlaylistViewAsync(_activePlaylist);
+                }
+                break;
+
+            case IpcEvents.SettingsUpdated:
+                if (_settingsView is SettingsView sv && _activeViewKind == MiddleViewKind.Settings)
+                {
+                    _ = sv.RefreshFromDaemonAsync();
+                }
+                break;
+        }
+    }
+
+    private void CollapseExpandedIfOpen()
+    {
+        if (_isExpanded) SetExpandedNowPlaying(false, animate: false);
+    }
+
+    public async Task OpenFolderViewAsync(WatchedFolder folder)
+    {
+        CollapseExpandedIfOpen();
+        _activeViewKind = MiddleViewKind.TrackList;
+        _activeFolder = folder;
+        _activePlaylist = null;
+        TopBarBorder.Visibility = Visibility.Visible;
+        MiddleWorkspaceBorder.Visibility = Visibility.Visible;
+        MiddleContentHost.Visibility = Visibility.Visible;
+        MiddleContentHost.Content = _trackListView;
+
+        var tracks = await _ipc.SendAsync<List<TrackRef>>(IpcCommands.GetFolderTracks, folder.Id) ?? new();
+        _loadedViewTracks = tracks;
+        _loadedViewPositions = Enumerable.Range(0, tracks.Count).ToArray();
+        _topBar.SetHeader(folder.Name, $"{tracks.Count} tracks", showQuickActions: true);
+        ApplyFilterAndSortToCurrentTracks();
+    }
+
+    public async Task OpenPlaylistViewAsync(PlaylistSummary playlist)
+    {
+        CollapseExpandedIfOpen();
+        _activeViewKind = MiddleViewKind.TrackList;
+        _activeFolder = null;
+        _activePlaylist = playlist;
+        TopBarBorder.Visibility = Visibility.Visible;
+        MiddleWorkspaceBorder.Visibility = Visibility.Visible;
+        MiddleContentHost.Visibility = Visibility.Visible;
+        MiddleContentHost.Content = _trackListView;
+
+        var items = await _ipc.SendAsync<List<PlaylistTrackItem>>(IpcCommands.GetPlaylistTracks, playlist.Name) ?? new();
+        _loadedViewTracks = items.Select(i => i.Track).ToList();
+        _loadedViewPositions = items.Select(i => i.Position).ToList();
+        _topBar.SetHeader(playlist.Name, $"{items.Count} tracks", showQuickActions: true);
+        ApplyFilterAndSortToCurrentTracks();
+    }
+
+    public void OpenSettingsView(string? section = null)
+    {
+        CollapseExpandedIfOpen();
+        _activeViewKind = MiddleViewKind.Settings;
+        Sidebar.SetActiveKey("settings");
+        TopBarBorder.Visibility = Visibility.Collapsed;
+        MiddleWorkspaceBorder.Visibility = Visibility.Visible;
+        MiddleContentHost.Visibility = Visibility.Visible;
+        EnsureSettingsViewCreated(section);
+        MiddleContentHost.Content = _settingsView;
+    }
+
+    private void EnsureSettingsViewCreated(string? section)
+    {
+        if (_settingsView == null)
+        {
+            _settingsView = new SettingsView(this, _ipc);
+        }
+        if (_settingsView is SettingsView view)
+        {
+            _ = view.RefreshFromDaemonAsync();
+            view.ScrollToSection(section);
+        }
+    }
+
+    private void ToggleExpandedNowPlaying()
+        => SetExpandedNowPlaying(!_isExpanded, animate: true);
+
+    private async Task RequestSeekAsync(long targetMs)
+    {
+        try
+        {
+            long dur = _playback.DurationMs > 0 ? _playback.DurationMs : (_playback.CurrentEntry?.Track.DurationMs ?? 0);
+            long clamped = dur > 0 ? Math.Clamp(targetMs, 0, dur) : Math.Max(0, targetMs);
+            _playback = _playback with { PositionMs = clamped };
+            await _ipc.SendAsync(IpcCommands.Seek, clamped);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn("MainWindow", $"Seek IPC request failed: {ex.Message}");
+        }
+    }
+
+    private void SetExpandedNowPlaying(bool expand, bool animate)
+    {
+        if (_isExpanded == expand) return;
+
+        _isExpanded = expand;
+        int version = ++_expandAnimVersion;
+        _bottomBar.UpdateExpandedState(_isExpanded);
+
+        ExpandedOverlayHost.BeginAnimation(OpacityProperty, null);
+        ExpandedOverlayTranslate.BeginAnimation(TranslateTransform.YProperty, null);
+        ExpandedOverlayScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        ExpandedOverlayScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        MiddleWorkspaceBorder.BeginAnimation(OpacityProperty, null);
+
+        if (_isExpanded)
+        {
+            if (_expandedView == null)
+            {
+                _expandedView = new ExpandedNowPlayingView();
+                _expandedView.SeekToTimestampRequested += ms =>
+                {
+                    _bottomBar.BeginOptimisticSeek(ms);
+                    _ = RequestSeekAsync(ms);
+                };
+                _expandedView.FetchLyricsRequested += async () =>
+                    await _ipc.SendAsync<LyricsDocument>(IpcCommands.GetActiveLyrics) ?? LyricsDocument.Empty;
+                _expandedView.BackRequested += () => SetExpandedNowPlaying(false, animate: true);
+            }
+
+            TopBarBorder.Visibility = Visibility.Collapsed;
+            MiddleWorkspaceBorder.Visibility = Visibility.Collapsed;
+            ExpandedOverlayHost.Content = _expandedView;
+            ExpandedOverlayHost.Visibility = Visibility.Visible;
+            _expandedView.UpdateState(_playback, isVisible: true);
+
+            if (animate)
+            {
+                var dur = TimeSpan.FromMilliseconds(150);
+                ExpandedOverlayHost.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, dur) { EasingFunction = ExpandEase });
+                ExpandedOverlayTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(28.0, 0.0, dur) { EasingFunction = ExpandEase });
+                ExpandedOverlayScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.98, 1.0, dur) { EasingFunction = ExpandEase });
+                ExpandedOverlayScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.98, 1.0, dur) { EasingFunction = ExpandEase });
+            }
+            else
+            {
+                ExpandedOverlayHost.Opacity = 1.0;
+                ExpandedOverlayTranslate.Y = 0.0;
+                ExpandedOverlayScale.ScaleX = 1.0;
+                ExpandedOverlayScale.ScaleY = 1.0;
+            }
+        }
+        else
+        {
+            void FinishCollapse()
+            {
+                ExpandedOverlayHost.Visibility = Visibility.Collapsed;
+                ExpandedOverlayHost.Opacity = 1.0;
+                ExpandedOverlayTranslate.Y = 0.0;
+                ExpandedOverlayScale.ScaleX = 1.0;
+                ExpandedOverlayScale.ScaleY = 1.0;
+                MiddleWorkspaceBorder.Opacity = 1.0;
+                MiddleWorkspaceBorder.Visibility = Visibility.Visible;
+                MiddleContentHost.Visibility = Visibility.Visible;
+                TopBarBorder.Visibility = _activeViewKind == MiddleViewKind.TrackList ? Visibility.Visible : Visibility.Collapsed;
+                _expandedView?.ReleaseHeavyAssets();
+            }
+
+            if (!animate)
+            {
+                FinishCollapse();
+                return;
+            }
+
+            var dur = TimeSpan.FromMilliseconds(150);
+            var fadeOut = new DoubleAnimation(0.0, dur) { EasingFunction = ExpandEase };
+            fadeOut.Completed += (_, _) =>
+            {
+                if (version != _expandAnimVersion) return;
+                FinishCollapse();
+                MiddleWorkspaceBorder.BeginAnimation(
+                    OpacityProperty,
+                    new DoubleAnimation(0.55, 1.0, TimeSpan.FromMilliseconds(100)) { EasingFunction = ExpandEase });
+            };
+
+            ExpandedOverlayHost.BeginAnimation(OpacityProperty, fadeOut);
+            ExpandedOverlayTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(24.0, dur) { EasingFunction = ExpandEase });
+            ExpandedOverlayScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.98, dur) { EasingFunction = ExpandEase });
+            ExpandedOverlayScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.98, dur) { EasingFunction = ExpandEase });
+        }
+    }
+
+    private async Task ApplySearchAndSortAsync(string query, bool allLocal)
+    {
+        if (allLocal && !string.IsNullOrWhiteSpace(query))
+        {
+            _activeViewKind = MiddleViewKind.TrackList;
+            MiddleContentHost.Content = _trackListView;
+            var results = await _ipc.SendAsync<List<TrackRef>>(IpcCommands.SearchAllLocal, query) ?? new();
+            _trackListView.SetTracks(SortTracks(results), isCustomPlaylist: false);
+            return;
+        }
+
+        if (allLocal && string.IsNullOrWhiteSpace(query))
+        {
+            if (_activeFolder != null) await OpenFolderViewAsync(_activeFolder);
+            else if (_activePlaylist != null) await OpenPlaylistViewAsync(_activePlaylist);
+            return;
+        }
+
+        ApplyFilterAndSortToCurrentTracks();
+    }
+
+    private void ApplyFilterAndSortToCurrentTracks()
+    {
+        if (_activeViewKind != MiddleViewKind.TrackList) return;
+
+        string q = _topBar.SearchQuery;
+        var pairs = _loadedViewTracks
+            .Select((t, i) => (Track: t, Pos: i < _loadedViewPositions.Count ? _loadedViewPositions[i] : i));
+
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            pairs = pairs.Where(x =>
+                x.Track.DisplayTitle.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                x.Track.DisplayArtist.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                x.Track.Album.Contains(q, StringComparison.OrdinalIgnoreCase));
+        }
+
+        // Preserve custom playlist manual order when no search filter and default sort
+        bool isPlaylistManualOrder = _activePlaylist != null && string.IsNullOrWhiteSpace(q) &&
+                                     _topBar.SelectedSortField == TrackSortField.TrackNumber && !_topBar.SortDescending;
+
+        var sortedPairs = isPlaylistManualOrder
+            ? pairs.ToList()
+            : SortPairs(pairs).ToList();
+
+        _trackListView.SetTracks(
+            sortedPairs.Select(x => x.Track).ToList(),
+            _activePlaylist != null,
+            sortedPairs.Select(x => x.Pos).ToList());
+    }
+
+    private IReadOnlyList<TrackRef> SortTracks(IEnumerable<TrackRef> tracks)
+        => SortPairs(tracks.Select((t, i) => (t, i))).Select(x => x.Track).ToList();
+
+    private IEnumerable<(TrackRef Track, int Pos)> SortPairs(IEnumerable<(TrackRef Track, int Pos)> src)
+    {
+        bool desc = _topBar.SortDescending;
+        IOrderedEnumerable<(TrackRef Track, int Pos)> ordered = _topBar.SelectedSortField switch
+        {
+            TrackSortField.Title => desc ? src.OrderByDescending(x => x.Track.DisplayTitle, StringComparer.OrdinalIgnoreCase) : src.OrderBy(x => x.Track.DisplayTitle, StringComparer.OrdinalIgnoreCase),
+            TrackSortField.Artist => desc ? src.OrderByDescending(x => x.Track.DisplayArtist, StringComparer.OrdinalIgnoreCase) : src.OrderBy(x => x.Track.DisplayArtist, StringComparer.OrdinalIgnoreCase),
+            TrackSortField.Album => desc ? src.OrderByDescending(x => x.Track.Album, StringComparer.OrdinalIgnoreCase) : src.OrderBy(x => x.Track.Album, StringComparer.OrdinalIgnoreCase),
+            TrackSortField.Duration => desc ? src.OrderByDescending(x => x.Track.DurationMs) : src.OrderBy(x => x.Track.DurationMs),
+            TrackSortField.DateAdded => desc ? src.OrderByDescending(x => x.Track.AddedUtc) : src.OrderBy(x => x.Track.AddedUtc),
+            _ => desc ? src.OrderByDescending(x => x.Track.TrackNumber).ThenByDescending(x => x.Track.DisplayTitle) : src.OrderBy(x => x.Track.TrackNumber).ThenBy(x => x.Track.DisplayTitle)
+        };
+        return ordered;
+    }
+
+    private async Task EnqueueCurrentViewAsync(QueueInsertMode mode, int startIndex)
+    {
+        var tracks = _trackListView.GetAllTracks();
+        await EnqueueTracksAsync(tracks, mode, startIndex);
+    }
+
+    private async Task EnqueueSelectionAsync(QueueInsertMode mode)
+    {
+        var tracks = _trackListView.GetSelectedTracks();
+        await EnqueueTracksAsync(tracks, mode, 0);
+    }
+
+    private async Task EnqueueTracksAsync(IReadOnlyList<TrackRef> tracks, QueueInsertMode mode, int startIndex)
+    {
+        if (tracks.Count == 0) return;
+        string label = _activeFolder != null ? $"Folder: {_activeFolder.Name}"
+            : _activePlaylist != null ? $"Playlist: {_activePlaylist.Name}"
+            : "Library";
+        string kind = _activeFolder != null ? "Folder" : _activePlaylist != null ? "Playlist" : "Single";
+
+        await _ipc.SendAsync<QueueStateSnapshot>(IpcCommands.Enqueue, new EnqueueRequest
+        {
+            Mode = mode,
+            SourceLabel = label,
+            SourceKind = kind,
+            StartIndex = startIndex,
+            Tracks = tracks
+        });
+    }
+
+    private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
+        bool typingInInput = Keyboard.FocusedElement is TextBoxBase or PasswordBox;
+
+        if (ctrl && e.Key == Key.B)
+        {
+            Sidebar.ToggleCollapsed();
+            e.Handled = true;
+            return;
+        }
+        if (ctrl && e.Key == Key.F)
+        {
+            _topBar.FocusSearchBox();
+            e.Handled = true;
+            return;
+        }
+        if (ctrl && e.Key == Key.Q)
+        {
+            SetQueuePanelVisible(!_isQueueVisible);
+            e.Handled = true;
+            return;
+        }
+        if (ctrl && e.Key == Key.E)
+        {
+            ToggleExpandedNowPlaying();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape && _isExpanded)
+        {
+            ToggleExpandedNowPlaying();
+            e.Handled = true;
+            return;
+        }
+
+        if (typingInInput) return;
+
+        switch (e.Key)
+        {
+            case Key.Space:
+                _ = _ipc.SendAsync<PlaybackStateSnapshot>(IpcCommands.PlayPause);
+                e.Handled = true;
+                break;
+            case Key.Left when ctrl:
+                _ = _ipc.SendAsync<PlaybackStateSnapshot>(IpcCommands.Previous);
+                e.Handled = true;
+                break;
+            case Key.Right when ctrl:
+                _ = _ipc.SendAsync<PlaybackStateSnapshot>(IpcCommands.Next);
+                e.Handled = true;
+                break;
+            case Key.Left:
+            {
+                long target = Math.Max(0, _playback.PositionMs - 5000);
+                _bottomBar.BeginOptimisticSeek(target);
+                _ = RequestSeekAsync(target);
+                e.Handled = true;
+                break;
+            }
+            case Key.Right:
+            {
+                long dur = _playback.DurationMs > 0 ? _playback.DurationMs : (_playback.CurrentEntry?.Track.DurationMs ?? 0);
+                long target = dur > 0 ? Math.Min(dur, _playback.PositionMs + 5000) : _playback.PositionMs + 5000;
+                _bottomBar.BeginOptimisticSeek(target);
+                _ = RequestSeekAsync(target);
+                e.Handled = true;
+                break;
+            }
+            case Key.Up:
+                _ = _ipc.SendAsync(IpcCommands.SetVolume, Math.Min(100.0, _playback.Volume + 5.0));
+                e.Handled = true;
+                break;
+            case Key.Down:
+                _ = _ipc.SendAsync(IpcCommands.SetVolume, Math.Max(0.0, _playback.Volume - 5.0));
+                e.Handled = true;
+                break;
+            case Key.M:
+                _ = _ipc.SendAsync(IpcCommands.SetMute, !_playback.IsMuted);
+                e.Handled = true;
+                break;
+            case Key.S:
+                _ = _ipc.SendAsync<QueueStateSnapshot>(IpcCommands.SetShuffle, !_playback.IsShuffled);
+                e.Handled = true;
+                break;
+            case Key.R:
+                _ = _ipc.SendAsync<QueueStateSnapshot>(IpcCommands.CycleRepeat);
+                e.Handled = true;
+                break;
+        }
+    }
+
+    partial void OnQueueVisibilityChanged(bool visible)
+    {
+        if (_chromeInitialized)
+            _bottomBar.UpdateQueueVisibleState(visible);
+    }
+
+    partial void OnApplyLocalization()
+    {
+        if (!_chromeInitialized) return;
+        _topBar.ApplyLocalization();
+        _bottomBar.ApplyLocalization();
+        _queuePanel.ApplyLocalization();
+        _trackListView.ApplyLocalization();
+        _expandedView?.ApplyLocalization();
+        (_settingsView as ILocalizableView)?.ApplyLocalization();
+    }
+}

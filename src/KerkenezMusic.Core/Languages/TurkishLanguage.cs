@@ -1,0 +1,170 @@
+namespace KerkenezMusic.Core.Languages;
+
+public sealed class TurkishLanguage : BaseLanguage
+{
+    public override string Code => "tr";
+    public override string Name => "Türkçe";
+    public override string EnglishName => "Turkish";
+    public override string FlagEmoji => "🇹🇷";
+
+    protected override void InitTranslations()
+    {
+        Set(StringKeys.AppTitle, "Kerkenez Müzik");
+        Set(StringKeys.NavFolders, "Klasörler");
+        Set(StringKeys.NavPlaylists, "Çalma Listeleri");
+        Set(StringKeys.NavSettings, "Ayarlar");
+        Set(StringKeys.NavAddFolder, "Klasör Ekle");
+        Set(StringKeys.NavSetRootFolder, "Kök Klasör Seç...");
+        Set(StringKeys.NavNewPlaylist, "Yeni Liste");
+        Set(StringKeys.NavToggleSidebarTooltip, "Kenar Çubuğunu Aç/Kapat (Ctrl+B)");
+
+        Set(StringKeys.TopSearchPlaceholder, "Parça, sanatçı, albüm ara (Ctrl+F)...");
+        Set(StringKeys.TopSearchAllLocal, "Tüm Kütüphane");
+        Set(StringKeys.TopSortBy, "Sırala");
+        Set(StringKeys.TopPlayAll, "Tümünü Çal");
+        Set(StringKeys.TopShuffle, "Karıştır");
+        Set(StringKeys.TopMixIntoQueue, "Kuyruğa Karıştır");
+        Set(StringKeys.TopQueueToggle, "Kuyruk (Ctrl+Q)");
+        Set(StringKeys.TopSelectedCount, "{0} seçili");
+
+        Set(StringKeys.SortTrackNumber, "Parça No");
+        Set(StringKeys.SortTitle, "Başlık");
+        Set(StringKeys.SortArtist, "Sanatçı");
+        Set(StringKeys.SortAlbum, "Albüm");
+        Set(StringKeys.SortDuration, "Süre");
+        Set(StringKeys.SortDateAdded, "Eklenme Tarihi");
+
+        Set(StringKeys.ColTitle, "Başlık");
+        Set(StringKeys.ColArtist, "Sanatçı");
+        Set(StringKeys.ColAlbum, "Albüm");
+        Set(StringKeys.ColDuration, "Süre");
+        Set(StringKeys.ColFormat, "Biçim");
+        Set(StringKeys.TrackUnavailable, "Kullanılamıyor");
+
+        Set(StringKeys.CtxPlayNow, "Şimdi Çal");
+        Set(StringKeys.CtxPlayNext, "Sıradaki Olarak Çal");
+        Set(StringKeys.CtxAppendToQueue, "Kuyruğa Ekle");
+        Set(StringKeys.CtxMixAndShuffle, "Kuyruğa Karıştır ve Çal");
+        Set(StringKeys.CtxAddToPlaylist, "Çalma Listesine Ekle");
+        Set(StringKeys.CtxSaveFolderAsPlaylist, "Klasörü Çalma Listesi Olarak Kaydet");
+        Set(StringKeys.CtxRemoveFromPlaylist, "Çalma Listesinden Kaldır");
+        Set(StringKeys.CtxDeduplicate, "Yinelenenleri Kaldır");
+        Set(StringKeys.CtxRelinkFile, "Eksik Dosyayı Yeniden Bağla...");
+        Set(StringKeys.CtxPruneUnavailable, "Bulunamayan Parçaları Temizle");
+        Set(StringKeys.CtxImportM3u, "M3U / M3U8 İçe Aktar...");
+        Set(StringKeys.CtxExportM3u, "M3U8 Dışa Aktar...");
+        Set(StringKeys.CtxRenamePlaylist, "Listeyi Yeniden Adlandır...");
+        Set(StringKeys.CtxDuplicatePlaylist, "Listeyi Çoğalt...");
+        Set(StringKeys.CtxDeletePlaylist, "Listeyi Sil");
+        Set(StringKeys.CtxRemoveFolder, "İzlenen Klasörü Kaldır");
+        Set(StringKeys.CtxRescanFolder, "Klasörü Yeniden Tara");
+
+        Set(StringKeys.QueueTitle, "Çalma Kuyruğu");
+        Set(StringKeys.QueueEmpty, "Kuyruk boş. Çalmaya başlamak için bir klasör veya çalma listesi seçin.");
+        Set(StringKeys.QueueActiveSources, "Etkin Kaynaklar");
+        Set(StringKeys.QueueSaveAsPlaylist, "Kuyruğu Liste Olarak Kaydet");
+        Set(StringKeys.QueueShuffleRemaining, "Kalanı Karıştır");
+        Set(StringKeys.QueueClearUpcoming, "Sıradakileri Temizle");
+        Set(StringKeys.QueueMovePlayNext, "Sıradaki Olarak Taşı");
+        Set(StringKeys.QueueRemoveEntry, "Kuyruktan Kaldır");
+        Set(StringKeys.QueueRemoveSource, "Tüm Kaynağı Kuyruktan Kaldır");
+
+        Set(StringKeys.PlayerIdleTitle, "Çalan Parça Yok");
+        Set(StringKeys.PlayerIdleSubtitle, "Başlamak için bir parça seçin");
+        Set(StringKeys.PlayerExpandTooltip, "Genişletilmiş Görünümü Aç (Ctrl+E)");
+        Set(StringKeys.PlayerCollapseTooltip, "Genişletilmiş Görünümü Kapat (Esc)");
+        Set(StringKeys.PlayerRepeatOff, "Tekrar: Kapalı");
+        Set(StringKeys.PlayerRepeatAll, "Tekrar: Tümü");
+        Set(StringKeys.PlayerRepeatOne, "Tekrar: Tek Parça");
+
+        Set(StringKeys.NowPlayingTechnicalDetails, "Parça ve Ses Teknik Bilgileri");
+        Set(StringKeys.NowPlayingBackToLibrary, "← Kütüphaneye Dön");
+        Set(StringKeys.NowPlayingLyrics, "Şarkı Sözleri");
+        Set(StringKeys.NowPlayingNoLyrics, "Bu parça için gömülü veya .lrc şarkı sözü bulunamadı.");
+        Set(StringKeys.NowPlayingCodec, "Kodek");
+        Set(StringKeys.NowPlayingBitrate, "Bit Hızı");
+        Set(StringKeys.NowPlayingSampleRate, "Örnekleme Hızı");
+        Set(StringKeys.NowPlayingBitDepth, "Bit Derinliği");
+        Set(StringKeys.NowPlayingChannels, "Kanallar");
+        Set(StringKeys.NowPlayingFileSize, "Dosya Boyutu");
+
+        Set(StringKeys.SettingsTitle, "Ayarlar");
+        Set(StringKeys.SettingsSave, "Ayarları Kaydet");
+        Set(StringKeys.SettingsResetDefaults, "Varsayılanlara Sıfırla");
+        Set(StringKeys.SettingsSavedToast, "Ayarlar kaydedildi ve uygulandı.");
+
+        Set(StringKeys.SettingsSecInterface, "Arayüz ve Düzen");
+        Set(StringKeys.SettingsWindowScaling, "Varsayılan Pencere Ölçeği");
+        Set(StringKeys.SettingsWidthPct, "Genişlik %");
+        Set(StringKeys.SettingsHeightPct, "Yükseklik %");
+        Set(StringKeys.SettingsResizeNow, "Aktif Pencereyi Şimdi Boyutlandır");
+        Set(StringKeys.SettingsPresetDefault, "%60 × %56 Varsayılan");
+        Set(StringKeys.SettingsPresetCompact, "%50 × %50 Küçük");
+        Set(StringKeys.SettingsPresetLarge, "%75 × %70 Büyük");
+        Set(StringKeys.SettingsPresetNearMax, "%95 × %90 Tam Ekran Yakını");
+        Set(StringKeys.SettingsCollapseSidebarDefault, "Açılışta sol kenar çubuğunu daralt");
+        Set(StringKeys.SettingsShowQueueDefault, "Açılışta sağ Kuyruk panelini göster");
+        Set(StringKeys.SettingsDynamicGradient, "Dinamik albüm kapağı radyal gradyanını etkinleştir");
+        Set(StringKeys.SettingsGradientIntensity, "Gradyan ortam yoğunluğu");
+        Set(StringKeys.SettingsSmoothTransition, "Yumuşak renk geçiş animasyonları");
+        Set(StringKeys.SettingsLanguage, "Dil");
+        Set(StringKeys.SettingsCreateShortcuts, "Masaüstü ve Başlat Menüsü Kısayolları Ekle");
+
+        Set(StringKeys.SettingsSecAudio, "Ses ve Çıkış (libmpv / WASAPI)");
+        Set(StringKeys.SettingsAudioDevice, "WASAPI Çıkış Aygıtı");
+        Set(StringKeys.SettingsWasapiExclusive, "WASAPI Özel Mod (bit-kusursuz)");
+        Set(StringKeys.SettingsWasapiExclusiveNote, "En düşük gecikme için ses aygıtını özel olarak kullanır; diğer uygulamalar aynı anda ses çalamaz.");
+        Set(StringKeys.SettingsReplayGain, "ReplayGain Modu");
+        Set(StringKeys.SettingsReplayGainPreamp, "ReplayGain Ön Yükseltme (dB)");
+        Set(StringKeys.SettingsPreventClipping, "Kırpılmayı (clipping) önle");
+        Set(StringKeys.SettingsGapless, "Boşluksuz (gapless) çalma");
+        Set(StringKeys.SettingsCrossfade, "Çapraz geçiş süresi (saniye)");
+        Set(StringKeys.SettingsLogVolume, "Logaritmik ses eğrisi kullan");
+
+        Set(StringKeys.SettingsSecLibrary, "Kütüphane ve CSV Çalma Listeleri");
+        Set(StringKeys.SettingsDefaultRootFolder, "Varsayılan Müzik Kök Klasörü");
+        Set(StringKeys.SettingsDefaultRootFolderDesc, "Bu dizin içindeki her alt klasör otomatik taranır ve Klasörler altında ayrı liste olarak gösterilir.");
+        Set(StringKeys.SettingsBrowse, "Gözat...");
+        Set(StringKeys.SettingsClear, "Temizle");
+        Set(StringKeys.SettingsWatchedFolders, "İzlenen Yerel Klasörler");
+        Set(StringKeys.SettingsAutoWatch, "Klasörlerdeki dosya değişikliklerini otomatik izle");
+        Set(StringKeys.SettingsPlaylistsLocation, "Şifresiz CSV Çalma Listeleri Klasörü");
+        Set(StringKeys.SettingsOpenFolder, "Klasörü Aç");
+        Set(StringKeys.SettingsCacheStats, "Meta Veri Dizini ve Kapak Önbelleği");
+        Set(StringKeys.SettingsRebuildIndex, "Dizini Yeniden Oluştur");
+        Set(StringKeys.SettingsClearThumbCache, "Küçük Resim Önbelleğini Temizle");
+
+        Set(StringKeys.SettingsSecTrayDaemon, "Sistem Tepsisi, Arka Plan ve Başlangıç");
+        Set(StringKeys.SettingsKeepPlayingInTray, "Pencere kapatıldığında sistem tepsisinde (0-UI modu) çalmaya devam et");
+        Set(StringKeys.SettingsStartWithWindows, "Sistem tepsisi servisini Windows ile başlat");
+        Set(StringKeys.SettingsEnableSmtc, "Windows SMTC ve donanım medya tuşlarını etkinleştir");
+        Set(StringKeys.SettingsEnableNotifications, "Parça değişiminde Windows bildirimi göster");
+        Set(StringKeys.SettingsDaemonStatus, "Servis Durumu");
+        Set(StringKeys.SettingsDaemonRestart, "Servisi Yeniden Başlat");
+        Set(StringKeys.SettingsDaemonStop, "Servisi Durdur");
+
+        Set(StringKeys.SettingsSecDiagnostics, "Tanılama ve Hakkında");
+        Set(StringKeys.SettingsAppVersion, "Uygulama Sürümü");
+        Set(StringKeys.SettingsLibMpvVersion, "Ses Motoru");
+        Set(StringKeys.SettingsOpenAppData, "AppData Klasörünü Aç");
+        Set(StringKeys.SettingsViewLiveLogs, "Canlı Günlükleri Görüntüle");
+
+        Set(StringKeys.PromptShortcutsTitle, "Kısayollar Oluşturulsun mu?");
+        Set(StringKeys.PromptShortcutsMessage, "Masaüstü ve Başlat Menüsüne Kerkenez Müzik kısayolları eklensin mi?");
+        Set(StringKeys.PromptNewPlaylistTitle, "Yeni Çalma Listesi");
+        Set(StringKeys.PromptPlaylistNameLabel, "Liste Adı");
+        Set(StringKeys.PromptRenamePlaylistTitle, "Listeyi Yeniden Adlandır");
+        Set(StringKeys.LiveLogsTitle, "Kerkenez Müzik — Canlı Günlükler");
+
+        Set(StringKeys.TrayOpenApp, "Kerkenez Müziği Aç");
+        Set(StringKeys.TrayPlayPause, "Çal / Duraklat");
+        Set(StringKeys.TrayNext, "Sonraki Parça");
+        Set(StringKeys.TrayPrevious, "Önceki Parça");
+        Set(StringKeys.TrayStop, "Durdur");
+        Set(StringKeys.TrayShuffle, "Karıştır");
+        Set(StringKeys.TrayRepeat, "Tekrarla");
+        Set(StringKeys.TrayVolume, "Ses Düzeyi");
+        Set(StringKeys.TrayQuickPlay, "Hızlı Çal");
+        Set(StringKeys.TrayExitDaemon, "Arka Plan Servisinden Çık");
+    }
+}

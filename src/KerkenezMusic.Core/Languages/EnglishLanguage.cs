@@ -1,0 +1,170 @@
+namespace KerkenezMusic.Core.Languages;
+
+public sealed class EnglishLanguage : BaseLanguage
+{
+    public override string Code => "en";
+    public override string Name => "English";
+    public override string EnglishName => "English";
+    public override string FlagEmoji => "🇬🇧";
+
+    protected override void InitTranslations()
+    {
+        Set(StringKeys.AppTitle, "Kerkenez Music");
+        Set(StringKeys.NavFolders, "Folders");
+        Set(StringKeys.NavPlaylists, "Playlists");
+        Set(StringKeys.NavSettings, "Settings");
+        Set(StringKeys.NavAddFolder, "Add Folder");
+        Set(StringKeys.NavSetRootFolder, "Set Root Folder...");
+        Set(StringKeys.NavNewPlaylist, "New Playlist");
+        Set(StringKeys.NavToggleSidebarTooltip, "Toggle Sidebar (Ctrl+B)");
+
+        Set(StringKeys.TopSearchPlaceholder, "Search tracks, artists, albums (Ctrl+F)...");
+        Set(StringKeys.TopSearchAllLocal, "All Library");
+        Set(StringKeys.TopSortBy, "Sort");
+        Set(StringKeys.TopPlayAll, "Play All");
+        Set(StringKeys.TopShuffle, "Shuffle");
+        Set(StringKeys.TopMixIntoQueue, "Mix Into Queue");
+        Set(StringKeys.TopQueueToggle, "Queue (Ctrl+Q)");
+        Set(StringKeys.TopSelectedCount, "{0} selected");
+
+        Set(StringKeys.SortTrackNumber, "Track #");
+        Set(StringKeys.SortTitle, "Title");
+        Set(StringKeys.SortArtist, "Artist");
+        Set(StringKeys.SortAlbum, "Album");
+        Set(StringKeys.SortDuration, "Duration");
+        Set(StringKeys.SortDateAdded, "Date Added");
+
+        Set(StringKeys.ColTitle, "Title");
+        Set(StringKeys.ColArtist, "Artist");
+        Set(StringKeys.ColAlbum, "Album");
+        Set(StringKeys.ColDuration, "Duration");
+        Set(StringKeys.ColFormat, "Format");
+        Set(StringKeys.TrackUnavailable, "Unavailable");
+
+        Set(StringKeys.CtxPlayNow, "Play Now");
+        Set(StringKeys.CtxPlayNext, "Play Next");
+        Set(StringKeys.CtxAppendToQueue, "Append to Queue");
+        Set(StringKeys.CtxMixAndShuffle, "Mix & Shuffle Into Queue");
+        Set(StringKeys.CtxAddToPlaylist, "Add to Playlist");
+        Set(StringKeys.CtxSaveFolderAsPlaylist, "Save Folder as Playlist");
+        Set(StringKeys.CtxRemoveFromPlaylist, "Remove from Playlist");
+        Set(StringKeys.CtxDeduplicate, "Deduplicate Tracks");
+        Set(StringKeys.CtxRelinkFile, "Relink Missing File...");
+        Set(StringKeys.CtxPruneUnavailable, "Prune Unavailable Tracks");
+        Set(StringKeys.CtxImportM3u, "Import M3U / M3U8...");
+        Set(StringKeys.CtxExportM3u, "Export M3U8...");
+        Set(StringKeys.CtxRenamePlaylist, "Rename Playlist...");
+        Set(StringKeys.CtxDuplicatePlaylist, "Duplicate Playlist...");
+        Set(StringKeys.CtxDeletePlaylist, "Delete Playlist");
+        Set(StringKeys.CtxRemoveFolder, "Remove Watched Folder");
+        Set(StringKeys.CtxRescanFolder, "Rescan Folder");
+
+        Set(StringKeys.QueueTitle, "Playback Queue");
+        Set(StringKeys.QueueEmpty, "Queue is empty. Pick a folder or playlist to start playing.");
+        Set(StringKeys.QueueActiveSources, "Active Sources");
+        Set(StringKeys.QueueSaveAsPlaylist, "Save Queue as Playlist");
+        Set(StringKeys.QueueShuffleRemaining, "Shuffle Remaining");
+        Set(StringKeys.QueueClearUpcoming, "Clear Upcoming");
+        Set(StringKeys.QueueMovePlayNext, "Move to Play Next");
+        Set(StringKeys.QueueRemoveEntry, "Remove from Queue");
+        Set(StringKeys.QueueRemoveSource, "Remove Entire Source from Queue");
+
+        Set(StringKeys.PlayerIdleTitle, "Nothing Playing");
+        Set(StringKeys.PlayerIdleSubtitle, "Select a track to begin");
+        Set(StringKeys.PlayerExpandTooltip, "Open Expanded Now Playing View (Ctrl+E)");
+        Set(StringKeys.PlayerCollapseTooltip, "Close Expanded View (Esc)");
+        Set(StringKeys.PlayerRepeatOff, "Repeat: Off");
+        Set(StringKeys.PlayerRepeatAll, "Repeat: All");
+        Set(StringKeys.PlayerRepeatOne, "Repeat: One");
+
+        Set(StringKeys.NowPlayingTechnicalDetails, "Track & Audio Telemetry");
+        Set(StringKeys.NowPlayingBackToLibrary, "← Back to Library");
+        Set(StringKeys.NowPlayingLyrics, "Lyrics");
+        Set(StringKeys.NowPlayingNoLyrics, "No embedded or sidecar (.lrc) lyrics found for this track.");
+        Set(StringKeys.NowPlayingCodec, "Codec");
+        Set(StringKeys.NowPlayingBitrate, "Bitrate");
+        Set(StringKeys.NowPlayingSampleRate, "Sample Rate");
+        Set(StringKeys.NowPlayingBitDepth, "Bit Depth");
+        Set(StringKeys.NowPlayingChannels, "Channels");
+        Set(StringKeys.NowPlayingFileSize, "File Size");
+
+        Set(StringKeys.SettingsTitle, "Settings");
+        Set(StringKeys.SettingsSave, "Save Settings");
+        Set(StringKeys.SettingsResetDefaults, "Reset Defaults");
+        Set(StringKeys.SettingsSavedToast, "Settings saved and applied.");
+
+        Set(StringKeys.SettingsSecInterface, "Interface & Layout");
+        Set(StringKeys.SettingsWindowScaling, "Default Launch Window Scaling");
+        Set(StringKeys.SettingsWidthPct, "Width %");
+        Set(StringKeys.SettingsHeightPct, "Height %");
+        Set(StringKeys.SettingsResizeNow, "Resize Active Window Now");
+        Set(StringKeys.SettingsPresetDefault, "60% × 56% Default");
+        Set(StringKeys.SettingsPresetCompact, "50% × 50% Compact");
+        Set(StringKeys.SettingsPresetLarge, "75% × 70% Large");
+        Set(StringKeys.SettingsPresetNearMax, "95% × 90% Near Max");
+        Set(StringKeys.SettingsCollapseSidebarDefault, "Collapse left sidebar by default");
+        Set(StringKeys.SettingsShowQueueDefault, "Show right Queue panel by default");
+        Set(StringKeys.SettingsDynamicGradient, "Enable dynamic cover-art radial gradient");
+        Set(StringKeys.SettingsGradientIntensity, "Gradient ambient intensity");
+        Set(StringKeys.SettingsSmoothTransition, "Smooth color crossfade transitions");
+        Set(StringKeys.SettingsLanguage, "Language");
+        Set(StringKeys.SettingsCreateShortcuts, "Add Desktop & Start Menu Shortcuts");
+
+        Set(StringKeys.SettingsSecAudio, "Audio & Output (libmpv / WASAPI)");
+        Set(StringKeys.SettingsAudioDevice, "WASAPI Output Device");
+        Set(StringKeys.SettingsWasapiExclusive, "WASAPI Exclusive Mode (bit-perfect)");
+        Set(StringKeys.SettingsWasapiExclusiveNote, "Takes exclusive control of the selected audio device for lowest latency; other apps cannot play audio simultaneously.");
+        Set(StringKeys.SettingsReplayGain, "ReplayGain Mode");
+        Set(StringKeys.SettingsReplayGainPreamp, "ReplayGain Pre-Amp (dB)");
+        Set(StringKeys.SettingsPreventClipping, "Prevent clipping");
+        Set(StringKeys.SettingsGapless, "Gapless playback");
+        Set(StringKeys.SettingsCrossfade, "Crossfade duration (seconds)");
+        Set(StringKeys.SettingsLogVolume, "Use logarithmic volume curve");
+
+        Set(StringKeys.SettingsSecLibrary, "Library & CSV Playlists");
+        Set(StringKeys.SettingsDefaultRootFolder, "Default Music Root Folder");
+        Set(StringKeys.SettingsDefaultRootFolderDesc, "Every subfolder inside this directory is automatically scanned and shown as a playlist under Folders.");
+        Set(StringKeys.SettingsBrowse, "Browse...");
+        Set(StringKeys.SettingsClear, "Clear");
+        Set(StringKeys.SettingsWatchedFolders, "Watched Local Folders");
+        Set(StringKeys.SettingsAutoWatch, "Automatically watch folders for file changes");
+        Set(StringKeys.SettingsPlaylistsLocation, "Unencrypted CSV Playlists Folder");
+        Set(StringKeys.SettingsOpenFolder, "Open Folder");
+        Set(StringKeys.SettingsCacheStats, "Metadata Index & Thumbnail Cache");
+        Set(StringKeys.SettingsRebuildIndex, "Rebuild Index");
+        Set(StringKeys.SettingsClearThumbCache, "Clear Thumbnail Cache");
+
+        Set(StringKeys.SettingsSecTrayDaemon, "System Tray, Daemon & Startup");
+        Set(StringKeys.SettingsKeepPlayingInTray, "Keep playing in background system tray (0-UI mode) when window closes");
+        Set(StringKeys.SettingsStartWithWindows, "Start system tray daemon with Windows");
+        Set(StringKeys.SettingsEnableSmtc, "Enable Windows SMTC & hardware media keys");
+        Set(StringKeys.SettingsEnableNotifications, "Show subtle Windows notification on track change");
+        Set(StringKeys.SettingsDaemonStatus, "Daemon Status");
+        Set(StringKeys.SettingsDaemonRestart, "Restart Daemon");
+        Set(StringKeys.SettingsDaemonStop, "Stop Daemon");
+
+        Set(StringKeys.SettingsSecDiagnostics, "Diagnostics & About");
+        Set(StringKeys.SettingsAppVersion, "App Version");
+        Set(StringKeys.SettingsLibMpvVersion, "Audio Engine");
+        Set(StringKeys.SettingsOpenAppData, "Open AppData Folder");
+        Set(StringKeys.SettingsViewLiveLogs, "View Live Logs");
+
+        Set(StringKeys.PromptShortcutsTitle, "Create Shortcuts?");
+        Set(StringKeys.PromptShortcutsMessage, "Would you like to add Kerkenez Music shortcuts to your Desktop and Start Menu?");
+        Set(StringKeys.PromptNewPlaylistTitle, "New Playlist");
+        Set(StringKeys.PromptPlaylistNameLabel, "Playlist Name");
+        Set(StringKeys.PromptRenamePlaylistTitle, "Rename Playlist");
+        Set(StringKeys.LiveLogsTitle, "Kerkenez Music — Live Logs");
+
+        Set(StringKeys.TrayOpenApp, "Open Kerkenez Music");
+        Set(StringKeys.TrayPlayPause, "Play / Pause");
+        Set(StringKeys.TrayNext, "Next Track");
+        Set(StringKeys.TrayPrevious, "Previous Track");
+        Set(StringKeys.TrayStop, "Stop");
+        Set(StringKeys.TrayShuffle, "Shuffle");
+        Set(StringKeys.TrayRepeat, "Repeat");
+        Set(StringKeys.TrayVolume, "Volume");
+        Set(StringKeys.TrayQuickPlay, "Quick Play");
+        Set(StringKeys.TrayExitDaemon, "Exit Daemon");
+    }
+}

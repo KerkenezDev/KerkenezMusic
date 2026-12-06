@@ -1,0 +1,356 @@
+<UserControl x:Class="KerkenezMusic.UI.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Desktop 2-Pane Settings Body -->
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="196" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left Settings Category Nav Rail -->
+            <Border Grid.Column="0"
+                    Background="#480B0C12"
+                    BorderBrush="{StaticResource HairlineBorderBrush}"
+                    BorderThickness="0,0,1,0"
+                    Padding="10,14">
+                <StackPanel>
+                    <Button x:Name="NavInterface" Style="{StaticResource SidebarNavRowStyle}" Tag="0" Click="CategoryNav_Click" Margin="0,0,0,3">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="4" />
+                                <ColumnDefinition Width="22" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border x:Name="BarCat0" Grid.Column="0" Width="3" Height="16" CornerRadius="1.5" Background="{StaticResource AccentBrush}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="IcoCat0" Grid.Column="1" Text="&#xE7F4;" FontSize="14" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <TextBlock x:Name="LblCatInterface" Grid.Column="2" Text="Interface &amp; Layout" Margin="6,0,0,0" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                    </Button>
+
+                    <Button x:Name="NavAudio" Style="{StaticResource SidebarNavRowStyle}" Tag="1" Click="CategoryNav_Click" Margin="0,0,0,3">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="4" />
+                                <ColumnDefinition Width="22" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border x:Name="BarCat1" Grid.Column="0" Width="3" Height="16" CornerRadius="1.5" Background="Transparent" VerticalAlignment="Center" />
+                            <TextBlock x:Name="IcoCat1" Grid.Column="1" Text="&#xE767;" FontSize="14" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <TextBlock x:Name="LblCatAudio" Grid.Column="2" Text="Audio &amp; Output" Margin="6,0,0,0" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                    </Button>
+
+                    <Button x:Name="NavLibrary" Style="{StaticResource SidebarNavRowStyle}" Tag="2" Click="CategoryNav_Click" Margin="0,0,0,3">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="4" />
+                                <ColumnDefinition Width="22" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border x:Name="BarCat2" Grid.Column="0" Width="3" Height="16" CornerRadius="1.5" Background="Transparent" VerticalAlignment="Center" />
+                            <TextBlock x:Name="IcoCat2" Grid.Column="1" Text="&#xE8B7;" FontSize="14" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <TextBlock x:Name="LblCatLibrary" Grid.Column="2" Text="Library &amp; Folders" Margin="6,0,0,0" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                    </Button>
+
+                    <Button x:Name="NavTray" Style="{StaticResource SidebarNavRowStyle}" Tag="3" Click="CategoryNav_Click" Margin="0,0,0,3">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="4" />
+                                <ColumnDefinition Width="22" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border x:Name="BarCat3" Grid.Column="0" Width="3" Height="16" CornerRadius="1.5" Background="Transparent" VerticalAlignment="Center" />
+                            <TextBlock x:Name="IcoCat3" Grid.Column="1" Text="&#xE770;" FontSize="14" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <TextBlock x:Name="LblCatTray" Grid.Column="2" Text="Tray &amp; Daemon" Margin="6,0,0,0" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                    </Button>
+
+                    <Button x:Name="NavDiagnostics" Style="{StaticResource SidebarNavRowStyle}" Tag="4" Click="CategoryNav_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="4" />
+                                <ColumnDefinition Width="22" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border x:Name="BarCat4" Grid.Column="0" Width="3" Height="16" CornerRadius="1.5" Background="Transparent" VerticalAlignment="Center" />
+                            <TextBlock x:Name="IcoCat4" Grid.Column="1" Text="&#xE946;" FontSize="14" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <TextBlock x:Name="LblCatDiag" Grid.Column="2" Text="Diagnostics &amp; About" Margin="6,0,0,0" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                    </Button>
+                </StackPanel>
+            </Border>
+
+            <!-- Right Detail Pane -->
+            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="28,20">
+                <Grid MaxWidth="760" HorizontalAlignment="Left">
+
+                    <!-- Page 0: Interface & Layout -->
+                    <StackPanel x:Name="PageInterface" Visibility="Visible">
+                        <TextBlock x:Name="SecInterfaceTitle" Text="Interface &amp; Layout" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,16" />
+
+                        <Border BorderBrush="#12FFFFFF" BorderThickness="0,0,0,1" Padding="0,10">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="LblWindowScaling" Text="Default Launch Window Scaling" FontSize="13.5" FontWeight="Medium" />
+                                    <TextBlock x:Name="TxtPixelPreview" Text="1152 × 605 px" FontSize="12" Foreground="{StaticResource AccentBrush}" Margin="0,2,0,0" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock x:Name="LblWidthPct" Text="W%" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,5,0" />
+                                    <TextBox x:Name="TxtWidthPct" Style="{StaticResource DarkTextBoxStyle}" Width="56" Margin="0,0,10,0" TextChanged="WindowScaleInput_Changed" />
+                                    <TextBlock x:Name="LblHeightPct" Text="H%" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,5,0" />
+                                    <TextBox x:Name="TxtHeightPct" Style="{StaticResource DarkTextBoxStyle}" Width="56" Margin="0,0,10,0" TextChanged="WindowScaleInput_Changed" />
+                                    <Button x:Name="BtnResizeNow" Content="Resize Now" Style="{StaticResource FrostedButtonStyle}" Click="BtnResizeNow_Click" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Border BorderBrush="#12FFFFFF" BorderThickness="0,0,0,1" Padding="0,10">
+                            <WrapPanel>
+                                <Button x:Name="BtnPresetDefault" Content="60% × 56% Default" Style="{StaticResource FrostedButtonStyle}" Padding="10,4" Margin="0,0,6,0" Click="BtnPresetDefault_Click" />
+                                <Button x:Name="BtnPresetCompact" Content="50% × 50% Compact" Style="{StaticResource FrostedButtonStyle}" Padding="10,4" Margin="0,0,6,0" Click="BtnPresetCompact_Click" />
+                                <Button x:Name="BtnPresetLarge" Content="75% × 70% Large" Style="{StaticResource FrostedButtonStyle}" Padding="10,4" Margin="0,0,6,0" Click="BtnPresetLarge_Click" />
+                                <Button x:Name="BtnPresetNearMax" Content="95% × 90% Near Max" Style="{StaticResource FrostedButtonStyle}" Padding="10,4" Click="BtnPresetNearMax_Click" />
+                            </WrapPanel>
+                        </Border>
+
+                        <Border BorderBrush="#12FFFFFF" BorderThickness="0,0,0,1" Padding="0,11">
+                            <StackPanel>
+                                <CheckBox x:Name="ChkCollapseSidebar" Content="Collapse left sidebar by default" Margin="0,0,0,8" />
+                                <CheckBox x:Name="ChkShowQueueDefault" Content="Show right Queue panel by default" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border BorderBrush="#12FFFFFF" BorderThickness="0,0,0,1" Padding="0,11">
+                            <StackPanel>
+                                <CheckBox x:Name="ChkDynamicGradient" Content="Enable dynamic cover-art radial gradient" Margin="0,0,0,8" />
+                                <Grid Margin="0,2,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="LblGradientIntensity" Grid.Column="0" Text="Gradient ambient intensity" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Slider x:Name="SliderGradIntensity" Style="{StaticResource SleekDarkSliderStyle}" Width="170" Minimum="0" Maximum="1" TickFrequency="0.05" />
+                                        <TextBlock x:Name="TxtGradIntensityVal" Text="72%" Width="40" TextAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
+                                    </StackPanel>
+                                </Grid>
+                                <CheckBox x:Name="ChkSmoothTransition" Content="Smooth color crossfade transitions" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Padding="0,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock x:Name="LblLanguage" Text="Language" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,14,0" />
+                                    <ComboBox x:Name="CmbLanguage" Width="190" SelectionChanged="CmbLanguage_SelectionChanged" />
+                                </StackPanel>
+                                <Button x:Name="BtnCreateShortcuts" Grid.Column="1" Content="Add Desktop &amp; Start Menu Shortcuts" Style="{StaticResource FrostedButtonStyle}" Click="BtnCreateShortcuts_Click" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Page 1: Audio & Output -->
+                    <StackPanel x:Name="PageAudio" Visibility="Collapsed">
+                        <TextBlock x:Name="SecAudioTitle" Text="Audio &amp; Output (libmpv / WASAPI)" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,16" />
+
+                        <Border BorderBrush="#12FFFFFF" BorderThickness="0,0,0,1" Padding="0,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="LblAudioDevice" Grid.Column="0" Text="WASAPI Output Device" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,16,0" />
+                                <ComboBox x:Name="CmbAudioDevice" Grid.Column="1" Width="320" DisplayMemberPath="Description" SelectedValuePath="Id" />
+                            </Grid>
+                        </Border>
+
+                        <Border BorderBrush="#12FFFFFF" BorderThickness="0,0,0,1" Padding="0,12">
+                            <StackPanel>
+                                <CheckBox x:Name="ChkWasapiExclusive" Content="WASAPI Exclusive Mode (bit-perfect)" />
+                                <TextBlock x:Name="TxtWasapiNote" Text="Takes exclusive control of the selected audio device for lowest latency." FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" Margin="24,4,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border BorderBrush="#12FFFFFF" BorderThickness="0,0,0,1" Padding="0,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="LblReplayGain" Grid.Column="0" Text="ReplayGain Mode" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
+                                <ComboBox x:Name="CmbReplayGain" Grid.Column="1" Width="160" />
+                            </Grid>
+                        </Border>
+
+                        <Border BorderBrush="#12FFFFFF" BorderThickness="0,0,0,1" Padding="0,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="LblPreamp" Grid.Column="0" Text="ReplayGain Pre-Amp (dB)" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
+                                <TextBox x:Name="TxtPreampDb" Grid.Column="1" Style="{StaticResource DarkTextBoxStyle}" Width="90" />
+                            </Grid>
+                        </Border>
+
+                        <Border BorderBrush="#12FFFFFF" BorderThickness="0,0,0,1" Padding="0,12">
+                            <StackPanel>
+                                <CheckBox x:Name="ChkPreventClipping" Content="Prevent clipping" Margin="0,0,0,8" />
+                                <CheckBox x:Name="ChkGapless" Content="Gapless playback" Margin="0,0,0,8" />
+                                <CheckBox x:Name="ChkLogVolume" Content="Use logarithmic volume curve" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Padding="0,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="LblCrossfade" Grid.Column="0" Text="Crossfade duration (seconds)" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
+                                <TextBox x:Name="TxtCrossfadeSec" Grid.Column="1" Style="{StaticResource DarkTextBoxStyle}" Width="90" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Page 2: Library & Folders (including Default Root Folder Auto-Scan) -->
+                    <StackPanel x:Name="PageLibrary" Visibility="Collapsed">
+                        <TextBlock x:Name="SecLibraryTitle" Text="Library &amp; Folders" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,16" />
+
+                        <!-- Default Music Root Folder -->
+                        <Border Background="#286C7CFF" BorderBrush="#406C7CFF" BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,0,0,16">
+                            <StackPanel>
+                                <TextBlock x:Name="LblDefaultRootTitle" Text="Default Music Root Folder" FontSize="14" FontWeight="SemiBold" />
+                                <TextBlock x:Name="LblDefaultRootDesc" Text="Every subfolder inside this directory is automatically scanned and shown as a playlist under Folders." FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,10" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="TxtDefaultRootFolder" Grid.Column="0" Style="{StaticResource DarkTextBoxStyle}" IsReadOnly="True" Height="32" Margin="0,0,8,0" />
+                                    <Button x:Name="BtnBrowseRootFolder" Grid.Column="1" Content="Browse..." Style="{StaticResource AccentButtonStyle}" Margin="0,0,6,0" Click="BtnBrowseRootFolder_Click" />
+                                    <Button x:Name="BtnClearRootFolder" Grid.Column="2" Content="Clear" Style="{StaticResource FrostedButtonStyle}" Click="BtnClearRootFolder_Click" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <DockPanel Margin="0,0,0,8">
+                            <TextBlock x:Name="LblWatchedFoldersSub" DockPanel.Dock="Left" Text="Watched Local Folders" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <Button x:Name="BtnSettingsAddFolder" DockPanel.Dock="Right" Content="+ Add Folder" Style="{StaticResource FrostedButtonStyle}" Padding="10,4" HorizontalAlignment="Right" Click="BtnSettingsAddFolder_Click" />
+                        </DockPanel>
+
+                        <ItemsControl x:Name="FoldersSettingsList" Margin="0,0,0,12">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="#18FFFFFF" CornerRadius="7" Padding="10,7" Margin="0,0,0,6">
+                                        <DockPanel>
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <CheckBox Content="Recursive" IsChecked="{Binding Recursive, Mode=OneWay}" IsEnabled="{Binding CanEditManual}" Tag="{Binding}" Margin="0,0,10,0" Click="FolderRecursive_Click" />
+                                                <Button Content="Remove" Tag="{Binding}" Visibility="{Binding RemoveVisibility}" Style="{StaticResource FrostedButtonStyle}" Padding="8,2" Click="FolderRemove_Click" />
+                                            </StackPanel>
+                                            <StackPanel>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                                    <Border Visibility="{Binding RootBadgeVisibility}" Background="#306C7CFF" CornerRadius="4" Padding="5,1" Margin="8,0,0,0">
+                                                        <TextBlock Text="Root Scan" FontSize="10" Foreground="{StaticResource TextPrimaryBrush}" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding Path}" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <CheckBox x:Name="ChkAutoWatch" Content="Automatically watch folders for file changes" Margin="0,0,0,12" />
+
+                        <Border BorderBrush="#12FFFFFF" BorderThickness="0,1,0,1" Padding="0,12">
+                            <DockPanel>
+                                <Button x:Name="BtnOpenPlaylistsFolder" DockPanel.Dock="Right" Content="Open Folder" Style="{StaticResource FrostedButtonStyle}" Padding="10,4" Click="BtnOpenPlaylistsFolder_Click" />
+                                <StackPanel>
+                                    <TextBlock x:Name="LblPlaylistsPathTitle" Text="Unencrypted CSV Playlists Folder" FontSize="12.5" FontWeight="Medium" />
+                                    <TextBlock x:Name="TxtPlaylistsPath" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <DockPanel Margin="0,12,0,0">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button x:Name="BtnRebuildIndex" Content="Rebuild Index" Style="{StaticResource FrostedButtonStyle}" Padding="10,4" Margin="0,0,6,0" Click="BtnRebuildIndex_Click" />
+                                <Button x:Name="BtnClearThumbs" Content="Clear Thumbnail Cache" Style="{StaticResource FrostedButtonStyle}" Padding="10,4" Click="BtnClearThumbs_Click" />
+                            </StackPanel>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock x:Name="LblCacheTitle" Text="Metadata Index &amp; Thumbnail Cache" FontSize="12.5" FontWeight="Medium" />
+                                <TextBlock x:Name="TxtCacheStats" Text="Calculating..." FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
+
+                    <!-- Page 3: Tray & Daemon -->
+                    <StackPanel x:Name="PageTray" Visibility="Collapsed">
+                        <TextBlock x:Name="SecTrayTitle" Text="System Tray, Daemon &amp; Startup" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,16" />
+
+                        <CheckBox x:Name="ChkKeepPlayingTray" Content="Keep playing in background system tray (0-UI mode) when window closes" Margin="0,0,0,10" />
+                        <CheckBox x:Name="ChkStartWithWindows" Content="Start system tray daemon with Windows" Margin="0,0,0,10" />
+                        <CheckBox x:Name="ChkEnableSmtc" Content="Enable Windows SMTC &amp; hardware media keys" Margin="0,0,0,10" />
+                        <CheckBox x:Name="ChkEnableNotifs" Content="Show subtle Windows notification on track change" Margin="0,0,0,16" />
+
+                        <Border Background="#18FFFFFF" CornerRadius="10" Padding="14">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button x:Name="BtnRestartDaemon" Content="Restart Daemon" Style="{StaticResource FrostedButtonStyle}" Padding="10,4" Margin="0,0,6,0" Click="BtnRestartDaemon_Click" />
+                                    <Button x:Name="BtnStopDaemon" Content="Stop Daemon" Style="{StaticResource FrostedButtonStyle}" Padding="10,4" Click="BtnStopDaemon_Click" />
+                                </StackPanel>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="LblDaemonStatus" Text="Daemon Status" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                                    <TextBlock x:Name="TxtDaemonStatus" Text="Checking..." FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource SuccessBrush}" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Page 4: Diagnostics & About -->
+                    <StackPanel x:Name="PageDiagnostics" Visibility="Collapsed">
+                        <TextBlock x:Name="SecDiagTitle" Text="Diagnostics &amp; About" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,16" />
+                        <TextBlock x:Name="TxtAppVersion" Text="App Version: 1.0.0" FontSize="13.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                        <TextBlock x:Name="TxtEngineVersion" Text="Audio Engine: libmpv" FontSize="13.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,16" />
+                        <WrapPanel>
+                            <Button x:Name="BtnOpenAppData" Content="Open AppData Folder" Style="{StaticResource FrostedButtonStyle}" Margin="0,0,8,0" Click="BtnOpenAppData_Click" />
+                            <Button x:Name="BtnViewLogs" Content="View Live Logs" Style="{StaticResource FrostedButtonStyle}" Click="BtnViewLogs_Click" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- Sticky Footer Bar -->
+        <Border Grid.Row="1" Background="{StaticResource ChromeTopBarBrush}" BorderBrush="{StaticResource HairlineBorderBrush}" BorderThickness="0,1,0,0" Padding="24,11">
+            <DockPanel>
+                <TextBlock x:Name="TxtSaveStatus" DockPanel.Dock="Left" VerticalAlignment="Center" Foreground="{StaticResource SuccessBrush}" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="BtnResetDefaults" Content="Reset Defaults" Style="{StaticResource FrostedButtonStyle}" Margin="0,0,10,0" Click="BtnResetDefaults_Click" />
+                    <Button x:Name="BtnSaveSettings" Content="Save Settings" Style="{StaticResource AccentButtonStyle}" Click="BtnSaveSettings_Click" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>

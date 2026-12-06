@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableDefaultPageItems>false</EnableDefaultPageItems>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <Title>Kerkenez Music</Title>
+    <Description>Lightweight local-only Windows music player with headless tray daemon, WASAPI libmpv playback, and human-readable CSV playlists.</Description>
+
+    <!-- GC & Low-Memory Runtime Optimization -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
+    <TieredCompilation>true</TieredCompilation>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\KerkenezMusic.Core\KerkenezMusic.Core.csproj" />
+    <ProjectReference Include="..\KerkenezMusic.Audio\KerkenezMusic.Audio.csproj" />
+    <ProjectReference Include="..\KerkenezMusic.Daemon\KerkenezMusic.Daemon.csproj" />
+    <ProjectReference Include="..\KerkenezMusic.UI\KerkenezMusic.UI.csproj" />
+  </ItemGroup>
+</Project>

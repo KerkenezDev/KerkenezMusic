@@ -1,0 +1,908 @@
+using System.Diagnostics;
+using System.Text.Json;
+using KerkenezMusic.Audio;
+using KerkenezMusic.Core;
+using KerkenezMusic.Core.Ipc;
+using KerkenezMusic.Core.Languages;
+using KerkenezMusic.Core.Library;
+using KerkenezMusic.Core.Models;
+using KerkenezMusic.Core.Queue;
+using KerkenezMusic.Core.Services;
+
+namespace KerkenezMusic.Daemon;
+
+public sealed class DaemonHost : IDisposable
+{
+    private readonly AppPaths _paths;
+    private readonly ConfigService _configService;
+    private readonly IAudioBackend _audio;
+    private readonly QueueEngine _queue;
+    private readonly QueuePersistence _queuePersistence;
+    private readonly FolderStore _folderStore;
+    private readonly CsvPlaylistStore _playlistStore;
+    private readonly MetadataIndexDb _indexDb;
+    private readonly MetadataScanner _scanner;
+    private readonly CoverArtExtractor _coverExtractor;
+    private readonly LyricsService _lyricsService;
+    private readonly LibraryWatcherService _watcher;
+    private readonly SmtcController _smtc;
+
+    private readonly Timer _queueSaveTimer;
+    private readonly SemaphoreSlim _playbackLock = new(1, 1);
+
+    private PlaybackTelemetry _currentTelemetry = new();
+    private DominantPalette _currentPalette = DominantPalette.DefaultFallback;
+    private string? _preloadedEntryId;
+    private bool _disposed;
+
+    public ConfigService ConfigService => _configService;
+    public QueueEngine Queue => _queue;
+    public IAudioBackend Audio => _audio;
+    public FolderStore Folders => _folderStore;
+    public CsvPlaylistStore Playlists => _playlistStore;
+    public DominantPalette CurrentPalette => _currentPalette;
+
+    public event Action<string, object?>? BroadcastEvent;
+    public event Action<PlaybackStatus, TrackRef?>? TrayStateChanged;
+    public event Action? ShutdownRequested;
+
+    public DaemonHost(
+        AppPaths? paths = null,
+        IAudioBackend? audioBackend = null)
+    {
+        _paths = paths ?? AppPaths.Default;
+        _paths.EnsureDirectories();
+        AppLogger.Configure(_paths.LogsFolder);
+
+        _configService = new ConfigService(_paths);
+        LanguageManager.Instance.InitializeFromCultureOrConfig(_configService.Settings.Language);
+
+        _audio = audioBackend ?? new LibMpvAudioBackend();
+        _queue = new QueueEngine();
+        _queuePersistence = new QueuePersistence(_paths);
+        _folderStore = new FolderStore(_paths);
+        _playlistStore = new CsvPlaylistStore(_paths);
+        _indexDb = new MetadataIndexDb(_paths);
+        _scanner = new MetadataScanner(_indexDb);
+        _coverExtractor = new CoverArtExtractor(_paths);
+        _lyricsService = new LyricsService();
+        _watcher = new LibraryWatcherService(GetEffectiveWatchedFolders, () => _configService.Settings.DefaultLibraryRootFolder, _scanner);
+        _smtc = new SmtcController();
+
+        _queueSaveTimer = new Timer(_ => SaveQueueNow(), null, Timeout.Infinite, Timeout.Infinite);
+
+        WireAudioEvents();
+        WireWatcherEvents();
+        ApplyAudioSettings(_configService.Settings);
+        RestorePersistedQueue();
+    }
+
+    public void InitializeWindowIntegrations(IntPtr trayHwnd)
+    {
+        _smtc.SetEnabled(_configService.Settings.EnableSmtc);
+        _smtc.Initialize(trayHwnd);
+        _smtc.PlayRequested += () => _ = ResumeOrPlayAsync();
+        _smtc.PauseRequested += () => Pause();
+        _smtc.NextRequested += () => _ = NextTrackAsync();
+        _smtc.PreviousRequested += () => _ = PreviousTrackAsync();
+        _smtc.StopRequested += () => Stop();
+
+        _watcher.Configure(_configService.Settings.AutoWatchFolders);
+        _ = RunStartupTasksAsync();
+    }
+
+    private async Task RunStartupTasksAsync()
+    {
+        try
+        {
+            await RescanAllFoldersInternalAsync();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn("DaemonHost", $"Startup tasks warning: {ex.Message}");
+        }
+    }
+
+    private void WireAudioEvents()
+    {
+        _audio.PlaybackStateChanged += status =>
+        {
+            var cur = _queue.CurrentEntry;
+            _smtc.UpdatePlaybackState(status, cur?.Track, null);
+            TrayStateChanged?.Invoke(status, cur?.Track);
+            BroadcastEvent?.Invoke(IpcEvents.PlaybackChanged, BuildPlaybackSnapshot());
+        };
+
+        _audio.TelemetryUpdated += telemetry =>
+        {
+            _currentTelemetry = telemetry;
+            BroadcastEvent?.Invoke(IpcEvents.PlaybackChanged, BuildPlaybackSnapshot());
+        };
+
+        _audio.PositionChanged += (posMs, durMs) =>
+        {
+            if (durMs > 20_000 && (durMs - posMs) <= 15_500)
+            {
+                _ = TryPreloadNextAsync();
+            }
+        };
+
+        _audio.TrackEnded += (wasError, errMsg) =>
+        {
+            _ = HandleTrackEndedAsync(wasError, errMsg);
+        };
+
+        _audio.BackendError += err => AppLogger.Warn("AudioBackend", err);
+
+        AppLogger.LogAdded += entry => BroadcastEvent?.Invoke(IpcEvents.LogLine, entry);
+    }
+
+    private void WireWatcherEvents()
+    {
+        _watcher.LibraryUpdated += () =>
+        {
+            BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+        };
+    }
+
+    private void RestorePersistedQueue()
+    {
+        var saved = _queuePersistence.Load();
+        if (saved != null && saved.Entries.Count > 0)
+        {
+            _queue.Restore(saved.Entries, saved.CurrentIndex, saved.IsShuffled, saved.RepeatMode);
+        }
+    }
+
+    private void ApplyAudioSettings(AppSettings s)
+    {
+        _audio.SetVolume(s.Volume, s.LogarithmicVolume);
+        _audio.SetMute(s.IsMuted);
+        _audio.SetAudioDevice(s.AudioDeviceId);
+        _audio.SetWasapiExclusive(s.WasapiExclusive);
+        var rg = s.ReplayGainMode switch
+        {
+            "Track" => ReplayGainMode.Track,
+            "Album" => ReplayGainMode.Album,
+            _ => ReplayGainMode.Off
+        };
+        _audio.SetReplayGain(rg, s.ReplayGainPreampDb, s.PreventClipping);
+        _audio.SetGapless(s.GaplessPlayback);
+        _audio.SetCrossfade(s.CrossfadeSeconds);
+    }
+
+    public PlaybackStateSnapshot BuildPlaybackSnapshot()
+    {
+        var cur = _queue.CurrentEntry;
+        return new PlaybackStateSnapshot
+        {
+            Status = _audio.Status,
+            CurrentEntry = cur,
+            PositionMs = _audio.PositionMs,
+            DurationMs = _audio.DurationMs > 0 ? _audio.DurationMs : (cur?.Track.DurationMs ?? 0),
+            Volume = _audio.Volume,
+            IsMuted = _audio.IsMuted,
+            IsShuffled = _queue.IsShuffled,
+            RepeatMode = _queue.RepeatMode,
+            Telemetry = _currentTelemetry,
+            Palette = _currentPalette
+        };
+    }
+
+    public FullStateHydration BuildFullHydration()
+    {
+        var folders = GetFoldersWithCounts();
+        var playlists = _playlistStore.GetPlaylists();
+        return new FullStateHydration
+        {
+            Playback = BuildPlaybackSnapshot(),
+            Queue = _queue.GetSnapshot(),
+            Settings = _configService.Settings.Clone(),
+            Folders = folders,
+            Playlists = playlists
+        };
+    }
+
+    public IReadOnlyList<WatchedFolder> GetEffectiveWatchedFolders()
+    {
+        var list = new List<WatchedFolder>();
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        string root = _configService.Settings.DefaultLibraryRootFolder;
+        if (!string.IsNullOrWhiteSpace(root) && Directory.Exists(root))
+        {
+            try
+            {
+                foreach (var subDir in Directory.EnumerateDirectories(root).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
+                {
+                    string norm = Path.GetFullPath(subDir);
+                    if (!seenPaths.Add(norm)) continue;
+                    string name = Path.GetFileName(norm);
+                    list.Add(new WatchedFolder
+                    {
+                        Id = "root:" + name,
+                        Name = name,
+                        Path = norm,
+                        Recursive = true,
+                        IsFromRootScan = true
+                    });
+                }
+
+                bool hasDirectAudio = Directory.EnumerateFiles(root, "*.*", SearchOption.TopDirectoryOnly)
+                    .Any(f => MetadataScanner.SupportedExtensions.Contains(Path.GetExtension(f)));
+                if (hasDirectAudio)
+                {
+                    string normRoot = Path.GetFullPath(root);
+                    if (seenPaths.Add(normRoot))
+                    {
+                        string rootName = Path.GetFileName(normRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                        if (string.IsNullOrWhiteSpace(rootName)) rootName = normRoot;
+                        list.Add(new WatchedFolder
+                        {
+                            Id = "root:__self__",
+                            Name = rootName,
+                            Path = normRoot,
+                            Recursive = false,
+                            IsFromRootScan = true
+                        });
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Warn("DaemonHost", $"Failed enumerating root folder '{root}': {ex.Message}");
+            }
+        }
+
+        foreach (var f in _folderStore.GetFolders())
+        {
+            string norm = Path.GetFullPath(f.Path);
+            if (seenPaths.Add(norm))
+                list.Add(f);
+        }
+
+        return list;
+    }
+
+    public IReadOnlyList<WatchedFolder> GetFoldersWithCounts()
+    {
+        return GetEffectiveWatchedFolders()
+            .Select(f => f with { TrackCount = _indexDb.GetTrackCount(f.Id) })
+            .ToList();
+    }
+
+    public async Task PlayPauseAsync()
+    {
+        if (_audio.Status == PlaybackStatus.Playing)
+        {
+            Pause();
+        }
+        else if (_audio.Status == PlaybackStatus.Paused)
+        {
+            _audio.Resume();
+        }
+        else
+        {
+            var cur = _queue.CurrentEntry ?? _queue.JumpTo(0);
+            if (cur != null) await PlayEntryAsync(cur);
+        }
+    }
+
+    public async Task ResumeOrPlayAsync()
+    {
+        if (_audio.Status == PlaybackStatus.Paused)
+            _audio.Resume();
+        else if (_audio.Status == PlaybackStatus.Stopped)
+        {
+            var cur = _queue.CurrentEntry ?? _queue.JumpTo(0);
+            if (cur != null) await PlayEntryAsync(cur);
+        }
+    }
+
+    public void Pause() => _audio.Pause();
+
+    public void Stop()
+    {
+        _audio.Stop();
+        _preloadedEntryId = null;
+        _currentPalette = DominantPalette.DefaultFallback;
+        _smtc.UpdatePlaybackState(PlaybackStatus.Stopped, _queue.CurrentEntry?.Track, null);
+        TrayStateChanged?.Invoke(PlaybackStatus.Stopped, _queue.CurrentEntry?.Track);
+        BroadcastEvent?.Invoke(IpcEvents.PlaybackChanged, BuildPlaybackSnapshot());
+    }
+
+    public async Task NextTrackAsync()
+    {
+        var next = _queue.MoveNext(isAutoAdvance: false);
+        if (next != null)
+        {
+            await PlayEntryAsync(next);
+        }
+        else
+        {
+            Stop();
+        }
+        ScheduleQueueSave();
+        BroadcastEvent?.Invoke(IpcEvents.QueueChanged, _queue.GetSnapshot());
+    }
+
+    public async Task PreviousTrackAsync()
+    {
+        if (_audio.PositionMs > 4000)
+        {
+            _audio.Seek(TimeSpan.Zero);
+            return;
+        }
+
+        var prev = _queue.MovePrevious();
+        if (prev != null)
+        {
+            await PlayEntryAsync(prev);
+        }
+        ScheduleQueueSave();
+        BroadcastEvent?.Invoke(IpcEvents.QueueChanged, _queue.GetSnapshot());
+    }
+
+    public async Task JumpToQueueIndexAsync(int index)
+    {
+        var jumped = _queue.JumpTo(index);
+        ScheduleQueueSave();
+        BroadcastEvent?.Invoke(IpcEvents.QueueChanged, _queue.GetSnapshot());
+        if (jumped != null) await PlayEntryAsync(jumped);
+    }
+
+    public void ReorderQueueEntries(IReadOnlyList<string> entryIds, int targetIndex)
+    {
+        _queue.Reorder(entryIds, targetIndex);
+        _audio.ClearPreloadedNext();
+        _preloadedEntryId = null;
+        ScheduleQueueSave();
+        BroadcastEvent?.Invoke(IpcEvents.QueueChanged, _queue.GetSnapshot());
+    }
+
+    public void SeekToMs(long seekMs)
+    {
+        _audio.Seek(TimeSpan.FromMilliseconds(Math.Max(0, seekMs)));
+        BroadcastEvent?.Invoke(IpcEvents.PositionTick, new
+        {
+            positionMs = _audio.PositionMs,
+            durationMs = _audio.DurationMs
+        });
+    }
+
+    public string? TryGetCachedThumbnailPath(string trackUri)
+    {
+        if (string.IsNullOrWhiteSpace(trackUri)) return null;
+        string path = _coverExtractor.GetThumbnailCachePath(trackUri);
+        return File.Exists(path) ? path : null;
+    }
+
+    public Task<string?> EnsureThumbnailPathAsync(string trackUri, CancellationToken ct = default)
+        => string.IsNullOrWhiteSpace(trackUri)
+            ? Task.FromResult<string?>(null)
+            : _coverExtractor.GetOrCreateThumbnailPathAsync(trackUri, 48, ct);
+
+    public async Task QuickPlayFolderAsync(string folderId)
+    {
+        var folder = GetEffectiveWatchedFolders().FirstOrDefault(f => f.Id == folderId);
+        if (folder == null) return;
+        var tracks = _indexDb.GetTracksByFolder(folder.Id);
+        if (tracks.Count == 0) return;
+
+        var entry = _queue.PlayNow(tracks, $"Folder: {folder.Name}", "Folder", 0);
+        ScheduleQueueSave();
+        BroadcastEvent?.Invoke(IpcEvents.QueueChanged, _queue.GetSnapshot());
+        if (entry != null) await PlayEntryAsync(entry);
+    }
+
+    public async Task QuickPlayPlaylistAsync(string playlistName)
+    {
+        var tracks = _playlistStore.GetTracks(playlistName, _indexDb.GetByPath).Select(x => x.Track).ToList();
+        if (tracks.Count == 0) return;
+
+        var entry = _queue.PlayNow(tracks, $"Playlist: {playlistName}", "Playlist", 0);
+        ScheduleQueueSave();
+        BroadcastEvent?.Invoke(IpcEvents.QueueChanged, _queue.GetSnapshot());
+        if (entry != null) await PlayEntryAsync(entry);
+    }
+
+    public void SetVolume(double vol)
+    {
+        double clamped = Math.Clamp(vol, 0, 100);
+        _configService.Settings.Volume = clamped;
+        _audio.SetVolume(clamped, _configService.Settings.LogarithmicVolume);
+        _configService.SaveConfig();
+        BroadcastEvent?.Invoke(IpcEvents.PlaybackChanged, BuildPlaybackSnapshot());
+    }
+
+    public void SetMute(bool muted)
+    {
+        _configService.Settings.IsMuted = muted;
+        _audio.SetMute(muted);
+        _configService.SaveConfig();
+        BroadcastEvent?.Invoke(IpcEvents.PlaybackChanged, BuildPlaybackSnapshot());
+    }
+
+    public void SetShuffle(bool enabled)
+    {
+        _queue.SetShuffle(enabled);
+        _audio.ClearPreloadedNext();
+        _preloadedEntryId = null;
+        ScheduleQueueSave();
+        BroadcastEvent?.Invoke(IpcEvents.QueueChanged, _queue.GetSnapshot());
+        BroadcastEvent?.Invoke(IpcEvents.PlaybackChanged, BuildPlaybackSnapshot());
+    }
+
+    public void SetRepeatMode(RepeatMode mode)
+    {
+        _queue.SetRepeatMode(mode);
+        ScheduleQueueSave();
+        BroadcastEvent?.Invoke(IpcEvents.QueueChanged, _queue.GetSnapshot());
+        BroadcastEvent?.Invoke(IpcEvents.PlaybackChanged, BuildPlaybackSnapshot());
+    }
+
+    public RepeatMode CycleRepeatMode()
+    {
+        var mode = _queue.CycleRepeatMode();
+        ScheduleQueueSave();
+        BroadcastEvent?.Invoke(IpcEvents.QueueChanged, _queue.GetSnapshot());
+        BroadcastEvent?.Invoke(IpcEvents.PlaybackChanged, BuildPlaybackSnapshot());
+        return mode;
+    }
+
+    private async Task HandleTrackEndedAsync(bool wasError, string? errMsg)
+    {
+        var next = _queue.MoveNext(isAutoAdvance: true);
+        if (next != null)
+        {
+            await PlayEntryAsync(next);
+        }
+        else
+        {
+            Stop();
+        }
+        ScheduleQueueSave();
+        BroadcastEvent?.Invoke(IpcEvents.QueueChanged, _queue.GetSnapshot());
+    }
+
+    private async Task PlayEntryAsync(QueueEntry entry)
+    {
+        await _playbackLock.WaitAsync();
+        try
+        {
+            _preloadedEntryId = null;
+
+            if (string.IsNullOrWhiteSpace(entry.Track.TrackUri) || !File.Exists(entry.Track.TrackUri))
+            {
+                AppLogger.Warn("DaemonHost", $"Local track file not found for '{entry.Track.DisplayTitle}'.");
+                return;
+            }
+
+            await _audio.LoadAndPlayAsync(new AudioSource { Uri = entry.Track.TrackUri });
+
+            byte[]? coverBytes = _coverExtractor.ExtractFullResolutionBytes(entry.Track.TrackUri);
+            _currentPalette = await DominantColorExtractor.ExtractFromImageBytesAsync(coverBytes);
+            _smtc.UpdatePlaybackState(PlaybackStatus.Playing, entry.Track, coverBytes);
+            TrayStateChanged?.Invoke(PlaybackStatus.Playing, entry.Track);
+
+            if (_configService.Settings.EnableTrackNotifications)
+            {
+                NotificationService.ShowTrackNotification(entry.Track.DisplayTitle, entry.Track.DisplayArtist);
+            }
+
+            BroadcastEvent?.Invoke(IpcEvents.PlaybackChanged, BuildPlaybackSnapshot());
+        }
+        finally
+        {
+            _playbackLock.Release();
+        }
+    }
+
+    private async Task TryPreloadNextAsync()
+    {
+        if (!_configService.Settings.GaplessPlayback) return;
+        var next = _queue.PeekNext();
+        if (next == null || next.EntryId == _preloadedEntryId) return;
+
+        _preloadedEntryId = next.EntryId;
+        if (!string.IsNullOrWhiteSpace(next.Track.TrackUri) && File.Exists(next.Track.TrackUri))
+        {
+            await _audio.PreloadNextAsync(new AudioSource { Uri = next.Track.TrackUri });
+        }
+    }
+
+    public async Task<object?> HandleIpcCommandAsync(string command, JsonElement? payload)
+    {
+        switch (command)
+        {
+            case IpcCommands.GetSnapshot:
+                return BuildFullHydration();
+
+            case IpcCommands.PlayPause:
+                await PlayPauseAsync();
+                return BuildPlaybackSnapshot();
+
+            case IpcCommands.Pause:
+                Pause();
+                return BuildPlaybackSnapshot();
+
+            case IpcCommands.Resume:
+                await ResumeOrPlayAsync();
+                return BuildPlaybackSnapshot();
+
+            case IpcCommands.Stop:
+                Stop();
+                return BuildPlaybackSnapshot();
+
+            case IpcCommands.Next:
+                await NextTrackAsync();
+                return BuildPlaybackSnapshot();
+
+            case IpcCommands.Previous:
+                await PreviousTrackAsync();
+                return BuildPlaybackSnapshot();
+
+            case IpcCommands.Seek:
+                long seekMs = payload?.GetInt64() ?? 0;
+                SeekToMs(seekMs);
+                return null;
+
+            case IpcCommands.SetVolume:
+                SetVolume(payload?.GetDouble() ?? 80.0);
+                return null;
+
+            case IpcCommands.SetMute:
+                SetMute(payload?.GetBoolean() ?? false);
+                return null;
+
+            case IpcCommands.SetShuffle:
+                SetShuffle(payload?.GetBoolean() ?? false);
+                return _queue.GetSnapshot();
+
+            case IpcCommands.CycleRepeat:
+                CycleRepeatMode();
+                return _queue.GetSnapshot();
+
+            case IpcCommands.SetRepeat:
+                SetRepeatMode((RepeatMode)(payload?.GetInt32() ?? 0));
+                return _queue.GetSnapshot();
+
+            case IpcCommands.PlayEntryAt:
+                int idx = payload?.GetInt32() ?? 0;
+                await JumpToQueueIndexAsync(idx);
+                return BuildPlaybackSnapshot();
+
+            case IpcCommands.Enqueue:
+                var enq = Deserialize<EnqueueRequest>(payload)!;
+                QueueEntry? active = enq.Mode switch
+                {
+                    QueueInsertMode.PlayNow => _queue.PlayNow(enq.Tracks, enq.SourceLabel, enq.SourceKind, enq.StartIndex),
+                    QueueInsertMode.PlayNext => _queue.PlayNext(enq.Tracks, enq.SourceLabel, enq.SourceKind),
+                    QueueInsertMode.MixAndShuffle => _queue.MixAndShuffleIntoQueue(enq.Tracks, enq.SourceLabel, enq.SourceKind),
+                    _ => _queue.Append(enq.Tracks, enq.SourceLabel, enq.SourceKind)
+                };
+                ScheduleQueueSave();
+                BroadcastEvent?.Invoke(IpcEvents.QueueChanged, _queue.GetSnapshot());
+                if ((enq.Mode == QueueInsertMode.PlayNow || _audio.Status == PlaybackStatus.Stopped) && active != null)
+                {
+                    await PlayEntryAsync(active);
+                }
+                return _queue.GetSnapshot();
+
+            case IpcCommands.RemoveSourceGroup:
+                string groupId = payload?.GetString() ?? "";
+                var remRes = _queue.RemoveSourceGroup(groupId);
+                ScheduleQueueSave();
+                BroadcastEvent?.Invoke(IpcEvents.QueueChanged, _queue.GetSnapshot());
+                if (remRes.CurrentTrackChanged)
+                {
+                    if (remRes.NewCurrentEntry != null) await PlayEntryAsync(remRes.NewCurrentEntry);
+                    else Stop();
+                }
+                return _queue.GetSnapshot();
+
+            case IpcCommands.ReorderQueue:
+                var reqOrder = Deserialize<ReorderQueueRequest>(payload)!;
+                ReorderQueueEntries(reqOrder.EntryIds, reqOrder.TargetIndex);
+                return _queue.GetSnapshot();
+
+            case IpcCommands.MoveToPlayNext:
+                var moveIds = Deserialize<List<string>>(payload) ?? new();
+                _queue.MoveToPlayNext(moveIds);
+                _audio.ClearPreloadedNext();
+                _preloadedEntryId = null;
+                ScheduleQueueSave();
+                BroadcastEvent?.Invoke(IpcEvents.QueueChanged, _queue.GetSnapshot());
+                return _queue.GetSnapshot();
+
+            case IpcCommands.RemoveQueueEntries:
+                var delIds = Deserialize<List<string>>(payload) ?? new();
+                var delRes = _queue.RemoveEntries(delIds);
+                ScheduleQueueSave();
+                BroadcastEvent?.Invoke(IpcEvents.QueueChanged, _queue.GetSnapshot());
+                if (delRes.CurrentTrackChanged)
+                {
+                    if (delRes.NewCurrentEntry != null) await PlayEntryAsync(delRes.NewCurrentEntry);
+                    else Stop();
+                }
+                return _queue.GetSnapshot();
+
+            case IpcCommands.ClearUpcoming:
+                _queue.ClearUpcoming();
+                _audio.ClearPreloadedNext();
+                ScheduleQueueSave();
+                BroadcastEvent?.Invoke(IpcEvents.QueueChanged, _queue.GetSnapshot());
+                return _queue.GetSnapshot();
+
+            case IpcCommands.ShuffleRemaining:
+                _queue.ShuffleRemaining();
+                _audio.ClearPreloadedNext();
+                _preloadedEntryId = null;
+                ScheduleQueueSave();
+                BroadcastEvent?.Invoke(IpcEvents.QueueChanged, _queue.GetSnapshot());
+                BroadcastEvent?.Invoke(IpcEvents.PlaybackChanged, BuildPlaybackSnapshot());
+                return _queue.GetSnapshot();
+
+            case IpcCommands.GetFolders:
+                return GetFoldersWithCounts();
+
+            case IpcCommands.AddFolder:
+                var addF = Deserialize<AddFolderRequest>(payload)!;
+                var addedFolder = _folderStore.AddFolder(addF.Path, addF.Recursive, addF.Name);
+                await _scanner.ScanFolderAsync(addedFolder);
+                _watcher.RefreshWatchers();
+                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                return GetFoldersWithCounts();
+
+            case IpcCommands.RemoveFolder:
+                string rmFid = payload?.GetString() ?? "";
+                _folderStore.RemoveFolder(rmFid);
+                _indexDb.DeleteByFolder(rmFid);
+                _watcher.RefreshWatchers();
+                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                return GetFoldersWithCounts();
+
+            case IpcCommands.SetFolderRecursive:
+                var recReq = Deserialize<SetFolderRecursiveRequest>(payload)!;
+                _folderStore.SetRecursive(recReq.FolderId, recReq.Recursive);
+                var updatedF = _folderStore.GetFolders().FirstOrDefault(f => f.Id == recReq.FolderId);
+                if (updatedF != null) await _scanner.ScanFolderAsync(updatedF);
+                _watcher.RefreshWatchers();
+                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                return GetFoldersWithCounts();
+
+            case IpcCommands.SetDefaultLibraryRoot:
+                string newRoot = (payload?.GetString() ?? "").Trim();
+                _configService.Settings.DefaultLibraryRootFolder = newRoot;
+                _configService.SaveConfig();
+                _indexDb.DeleteByFolderPrefix("root:");
+                await RescanAllFoldersInternalAsync();
+                _watcher.RefreshWatchers();
+                BroadcastEvent?.Invoke(IpcEvents.SettingsUpdated, _configService.Settings.Clone());
+                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                return GetFoldersWithCounts();
+
+            case IpcCommands.RescanFolders:
+                await RescanAllFoldersInternalAsync();
+                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                return GetFoldersWithCounts();
+
+            case IpcCommands.GetFolderTracks:
+                string fid = payload?.GetString() ?? "";
+                return _indexDb.GetTracksByFolder(fid);
+
+            case IpcCommands.SearchAllLocal:
+                string q = payload?.GetString() ?? "";
+                return _indexDb.SearchLocal(q);
+
+            case IpcCommands.GetPlaylists:
+                return _playlistStore.GetPlaylists();
+
+            case IpcCommands.CreatePlaylist:
+                var cp = Deserialize<CreatePlaylistRequest>(payload)!;
+                var createdP = _playlistStore.CreatePlaylist(cp.Name);
+                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                return createdP;
+
+            case IpcCommands.RenamePlaylist:
+                var rp = Deserialize<RenamePlaylistRequest>(payload)!;
+                _playlistStore.RenamePlaylist(rp.OldName, rp.NewName);
+                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                return _playlistStore.GetPlaylists();
+
+            case IpcCommands.DuplicatePlaylist:
+                var dp = Deserialize<DuplicatePlaylistRequest>(payload)!;
+                var duped = _playlistStore.DuplicatePlaylist(dp.SourceName, dp.NewName);
+                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                return duped;
+
+            case IpcCommands.DeletePlaylist:
+                string delP = payload?.GetString() ?? "";
+                _playlistStore.DeletePlaylist(delP);
+                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                return _playlistStore.GetPlaylists();
+
+            case IpcCommands.GetPlaylistTracks:
+                string pName = payload?.GetString() ?? "";
+                return _playlistStore.GetTracks(pName, _indexDb.GetByPath);
+
+            case IpcCommands.AddToPlaylist:
+                var atp = Deserialize<AddToPlaylistRequest>(payload)!;
+                _playlistStore.AddTracks(atp.PlaylistName, atp.Tracks);
+                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                return _playlistStore.GetPlaylists();
+
+            case IpcCommands.RemoveFromPlaylist:
+                var rfp = Deserialize<RemoveFromPlaylistRequest>(payload)!;
+                _playlistStore.RemoveTracks(rfp.PlaylistName, rfp.Positions);
+                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                return _playlistStore.GetTracks(rfp.PlaylistName, _indexDb.GetByPath);
+
+            case IpcCommands.ReorderPlaylist:
+                var rop = Deserialize<ReorderPlaylistRequest>(payload)!;
+                _playlistStore.ReorderTracks(rop.PlaylistName, rop.SourcePositions, rop.TargetPosition);
+                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                return _playlistStore.GetTracks(rop.PlaylistName, _indexDb.GetByPath);
+
+            case IpcCommands.DeduplicatePlaylist:
+                string dedupName = payload?.GetString() ?? "";
+                int deduped = _playlistStore.Deduplicate(dedupName);
+                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                return deduped;
+
+            case IpcCommands.SaveQueueAsPlaylist:
+                string sqName = payload?.GetString() ?? "Queue";
+                var savedQ = _playlistStore.SaveTracksAsPlaylist(sqName, _queue.GetSnapshot().Entries.Select(e => e.Track));
+                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                return savedQ;
+
+            case IpcCommands.SaveFolderAsPlaylist:
+                var sfap = Deserialize<SaveFolderAsPlaylistRequest>(payload)!;
+                var fTracks = _indexDb.GetTracksByFolder(sfap.FolderId);
+                var savedF = _playlistStore.SaveTracksAsPlaylist(sfap.PlaylistName, fTracks);
+                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                return savedF;
+
+            case IpcCommands.RelinkPlaylistTrack:
+                var rel = Deserialize<RelinkTrackRequest>(payload)!;
+                _playlistStore.RelinkTrack(rel.PlaylistName, rel.Position, rel.NewPath, _indexDb.GetByPath);
+                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                return _playlistStore.GetTracks(rel.PlaylistName, _indexDb.GetByPath);
+
+            case IpcCommands.PruneUnavailablePlaylistTracks:
+                string pruneName = payload?.GetString() ?? "";
+                int pruned = _playlistStore.PruneUnavailable(pruneName);
+                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                return pruned;
+
+            case IpcCommands.ImportM3u:
+                var imp = Deserialize<ImportM3uRequest>(payload)!;
+                var impSummary = _playlistStore.ImportM3u(imp.M3uPath, imp.PlaylistName, _indexDb.GetByPath);
+                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                return impSummary;
+
+            case IpcCommands.ExportM3u:
+                var exp = Deserialize<ExportM3uRequest>(payload)!;
+                _playlistStore.ExportM3u(exp.PlaylistName, exp.OutputPath);
+                return true;
+
+            case IpcCommands.GetActiveLyrics:
+                var curTrack = _queue.CurrentEntry?.Track;
+                if (curTrack == null)
+                    return LyricsDocument.Empty;
+                return _lyricsService.LoadOnDemand(curTrack.TrackUri);
+
+            case IpcCommands.GetAudioDevices:
+                return _audio.GetAudioDevices();
+
+            case IpcCommands.GetSettings:
+                return _configService.Settings.Clone();
+
+            case IpcCommands.SaveSettings:
+                var newSettings = Deserialize<AppSettings>(payload)!;
+                _configService.SaveConfig(newSettings);
+                LanguageManager.Instance.InitializeFromCultureOrConfig(newSettings.Language);
+                ApplyAudioSettings(newSettings);
+                _smtc.SetEnabled(newSettings.EnableSmtc);
+                _watcher.Configure(newSettings.AutoWatchFolders);
+                BroadcastEvent?.Invoke(IpcEvents.SettingsUpdated, _configService.Settings.Clone());
+                return _configService.Settings.Clone();
+
+            case IpcCommands.SetQueuePanelWidth:
+                double qWidth = Math.Clamp(Math.Round(payload?.GetDouble() ?? 360.0), 240.0, 620.0);
+                _configService.Settings.QueuePanelWidth = qWidth;
+                _configService.SaveConfig();
+                return qWidth;
+
+            case IpcCommands.RebuildIndex:
+                _indexDb.ClearAll();
+                await RescanAllFoldersInternalAsync();
+                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                return GetCacheStatsInternal();
+
+            case IpcCommands.ClearThumbCache:
+                _coverExtractor.ClearCache();
+                return GetCacheStatsInternal();
+
+            case IpcCommands.GetCacheStats:
+                return GetCacheStatsInternal();
+
+            case IpcCommands.GetDaemonDiagnostics:
+                return BuildDiagnostics();
+
+            case IpcCommands.GetRecentLogs:
+                return AppLogger.GetRecentEntries();
+
+            case IpcCommands.ShutdownDaemon:
+                SaveQueueNow();
+                ShutdownRequested?.Invoke();
+                return true;
+
+            default:
+                throw new InvalidOperationException($"Unknown IPC command '{command}'.");
+        }
+    }
+
+    private async Task RescanAllFoldersInternalAsync()
+    {
+        var effective = GetEffectiveWatchedFolders();
+        foreach (var f in effective)
+        {
+            await _scanner.ScanFolderAsync(f);
+        }
+    }
+
+    private CacheStatsInfo GetCacheStatsInternal()
+    {
+        var (cnt, bytes) = _coverExtractor.GetCacheStats();
+        return new CacheStatsInfo(_indexDb.GetDatabaseFileSizeBytes(), bytes, _indexDb.GetTrackCount(), cnt);
+    }
+
+    public DaemonDiagnostics BuildDiagnostics()
+    {
+        using var proc = Process.GetCurrentProcess();
+        var asms = AppDomain.CurrentDomain.GetAssemblies()
+            .Select(a => a.GetName().Name ?? "")
+            .Where(n => !string.IsNullOrEmpty(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(n => n)
+            .ToList();
+
+        return new DaemonDiagnostics
+        {
+            ProcessId = proc.Id,
+            WorkingSetMb = Math.Round(proc.WorkingSet64 / (1024.0 * 1024.0), 1),
+            PrivateMemoryMb = Math.Round(proc.PrivateMemorySize64 / (1024.0 * 1024.0), 1),
+            LibMpvVersion = _audio.GetBackendVersion(),
+            AppVersion = _configService.Settings.AppVersion,
+            LoadedAssemblyCount = asms.Count,
+            LoadedAssemblyNames = asms
+        };
+    }
+
+    private static T? Deserialize<T>(JsonElement? el)
+        => el.HasValue ? JsonSerializer.Deserialize<T>(el.Value.GetRawText(), IpcJson.Options) : default;
+
+    private void ScheduleQueueSave()
+    {
+        try { _queueSaveTimer.Change(1200, Timeout.Infinite); } catch { }
+    }
+
+    public void SaveQueueNow()
+    {
+        if (_disposed) return;
+        _queuePersistence.Save(_queue.GetSnapshot(), _audio.PositionMs);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _queueSaveTimer.Dispose();
+        _queuePersistence.Save(_queue.GetSnapshot(), _audio.PositionMs);
+        _watcher.Dispose();
+        _smtc.Dispose();
+        _audio.Dispose();
+        _playbackLock.Dispose();
+    }
+}

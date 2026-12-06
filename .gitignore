@@ -1,0 +1,16 @@
+.vs/
+.vscode/
+bin/
+obj/
+publish/
+*.user
+*.suo
+*.tmp
+*.log
+TestResults/
+manifests/
+*.pdb
+*.db
+*.db-shm
+*.db-wal
+Thumbs.db

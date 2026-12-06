@@ -1,0 +1,333 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using KerkenezMusic.Core.Languages;
+using KerkenezMusic.Core.Models;
+using KerkenezMusic.UI.Theme;
+
+namespace KerkenezMusic.UI.Controls;
+
+public sealed class SidebarFolderItemVm
+{
+    public required WatchedFolder Folder { get; init; }
+    public string Name => Folder.Name;
+    public string Path => Folder.Path;
+    public int TrackCount => Folder.TrackCount;
+    public bool IsActive { get; init; }
+    public Brush RowBg => IsActive ? new SolidColorBrush(Color.FromArgb(0x28, 0x6C, 0x7C, 0xFF)) : Brushes.Transparent;
+    public Brush IndicatorBrush => IsActive ? new SolidColorBrush(Color.FromRgb(0x6C, 0x7C, 0xFF)) : Brushes.Transparent;
+}
+
+public sealed class SidebarPlaylistItemVm
+{
+    public required PlaylistSummary Playlist { get; init; }
+    public string Name => Playlist.Name;
+    public int TrackCount => Playlist.TrackCount;
+    public bool IsActive { get; init; }
+    public Brush RowBg => IsActive ? new SolidColorBrush(Color.FromArgb(0x28, 0x6C, 0x7C, 0xFF)) : Brushes.Transparent;
+    public Brush IndicatorBrush => IsActive ? new SolidColorBrush(Color.FromRgb(0x6C, 0x7C, 0xFF)) : Brushes.Transparent;
+}
+
+public partial class SidebarControl : UserControl
+{
+    public const double ExpandedWidth = 188;
+    public const double CollapsedWidth = 58;
+    public const string TrackDragFormat = "KerkenezMusic.Tracks";
+
+    private static readonly Brush ActiveItemBg = new SolidColorBrush(Color.FromArgb(0x28, 0x6C, 0x7C, 0xFF));
+    private static readonly Brush ActiveBarBrush = new SolidColorBrush(Color.FromRgb(0x6C, 0x7C, 0xFF));
+
+    private bool _isCollapsed;
+    private bool _foldersExpanded = true;
+    private bool _playlistsExpanded = true;
+
+    private string _activeSelectionKey = "";
+    private IReadOnlyList<WatchedFolder> _rawFolders = Array.Empty<WatchedFolder>();
+    private IReadOnlyList<PlaylistSummary> _rawPlaylists = Array.Empty<PlaylistSummary>();
+
+    public FontFamily IconFont { get; } = IconFontHelper.GetIconFontFamily();
+    public bool IsCollapsed => _isCollapsed;
+
+    public event Action<WatchedFolder>? FolderSelected;
+    public event Action<WatchedFolder>? FolderPlayAllRequested;
+    public event Action<WatchedFolder>? FolderMixRequested;
+    public event Action<WatchedFolder>? FolderSaveAsPlaylistRequested;
+    public event Action<WatchedFolder>? FolderRescanRequested;
+    public event Action<WatchedFolder>? FolderRemoveRequested;
+    public event Action? AddFolderRequested;
+    public event Action? SetRootFolderRequested;
+
+    public event Action<PlaylistSummary>? PlaylistSelected;
+    public event Action<PlaylistSummary>? PlaylistPlayRequested;
+    public event Action<PlaylistSummary>? PlaylistMixRequested;
+    public event Action<PlaylistSummary>? PlaylistRenameRequested;
+    public event Action<PlaylistSummary>? PlaylistDuplicateRequested;
+    public event Action<PlaylistSummary>? PlaylistExportRequested;
+    public event Action<PlaylistSummary>? PlaylistDeleteRequested;
+    public event Action<PlaylistSummary, IReadOnlyList<TrackRef>>? TracksDroppedOnPlaylist;
+    public event Action? NewPlaylistRequested;
+
+    public event Action? SettingsSelected;
+
+    public SidebarControl()
+    {
+        InitializeComponent();
+        ApplyIconFont();
+        ApplyLocalization();
+    }
+
+    private void ApplyIconFont()
+    {
+        TxtToggleIcon.FontFamily = IconFont;
+        IconFolders.FontFamily = IconFont;
+        ChevronFolders.FontFamily = IconFont;
+        IconAddFolder.FontFamily = IconFont;
+        IconSetRootFolder.FontFamily = IconFont;
+        IconPlaylists.FontFamily = IconFont;
+        ChevronPlaylists.FontFamily = IconFont;
+        IconNewPlaylist.FontFamily = IconFont;
+        IconSettings.FontFamily = IconFont;
+    }
+
+    public void ApplyLocalization()
+    {
+        BtnToggle.ToolTip = Lang.T(StringKeys.NavToggleSidebarTooltip);
+        TxtAppBrand.Text = Lang.T(StringKeys.AppTitle);
+        LblFolders.Text = Lang.T(StringKeys.NavFolders);
+        LblAddFolder.Text = Lang.T(StringKeys.NavAddFolder);
+        LblSetRootFolder.Text = Lang.T(StringKeys.NavSetRootFolder);
+        CtxFoldersSetRoot.Header = Lang.T(StringKeys.NavSetRootFolder);
+        CtxFoldersAdd.Header = Lang.T(StringKeys.NavAddFolder);
+        LblPlaylists.Text = Lang.T(StringKeys.NavPlaylists);
+        LblNewPlaylist.Text = Lang.T(StringKeys.NavNewPlaylist);
+        LblSettings.Text = Lang.T(StringKeys.NavSettings);
+
+        BtnFoldersHeader.ToolTip = _isCollapsed ? LblFolders.Text : null;
+        BtnPlaylistsHeader.ToolTip = _isCollapsed ? LblPlaylists.Text : null;
+        BtnSettings.ToolTip = _isCollapsed ? LblSettings.Text : null;
+        BtnAddFolder.ToolTip = _isCollapsed ? LblAddFolder.Text : null;
+        BtnSetRootFolder.ToolTip = _isCollapsed ? LblSetRootFolder.Text : null;
+        BtnNewPlaylist.ToolTip = _isCollapsed ? LblNewPlaylist.Text : null;
+    }
+
+    public void SetActiveKey(string key)
+    {
+        _activeSelectionKey = key;
+        RefreshFolderItems();
+        RefreshPlaylistItems();
+
+        bool setActive = string.Equals(key, "settings", StringComparison.OrdinalIgnoreCase);
+
+        BtnSettings.Background = setActive ? ActiveItemBg : Brushes.Transparent;
+        IndSettings.Background = setActive ? ActiveBarBrush : Brushes.Transparent;
+    }
+
+    public void SetFolders(IReadOnlyList<WatchedFolder> folders)
+    {
+        _rawFolders = folders;
+        RefreshFolderItems();
+    }
+
+    public void SetPlaylists(IReadOnlyList<PlaylistSummary> playlists)
+    {
+        _rawPlaylists = playlists;
+        RefreshPlaylistItems();
+    }
+
+    private void RefreshFolderItems()
+    {
+        FoldersItemsControl.ItemsSource = _rawFolders.Select(f => new SidebarFolderItemVm
+        {
+            Folder = f,
+            IsActive = string.Equals(_activeSelectionKey, $"folder:{f.Id}", StringComparison.OrdinalIgnoreCase)
+        }).ToList();
+    }
+
+    private void RefreshPlaylistItems()
+    {
+        PlaylistsItemsControl.ItemsSource = _rawPlaylists.Select(p => new SidebarPlaylistItemVm
+        {
+            Playlist = p,
+            IsActive = string.Equals(_activeSelectionKey, $"playlist:{p.Name}", StringComparison.OrdinalIgnoreCase)
+        }).ToList();
+    }
+
+    public void SetCollapsed(bool collapsed, bool animate = true)
+    {
+        _isCollapsed = collapsed;
+        double target = collapsed ? CollapsedWidth : ExpandedWidth;
+
+        var labelVis = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        TxtAppBrand.Visibility = labelVis;
+        LblFolders.Visibility = labelVis;
+        ChevronFolders.Visibility = labelVis;
+        LblAddFolder.Visibility = labelVis;
+        LblSetRootFolder.Visibility = labelVis;
+        LblPlaylists.Visibility = labelVis;
+        ChevronPlaylists.Visibility = labelVis;
+        LblNewPlaylist.Visibility = labelVis;
+        LblSettings.Visibility = labelVis;
+
+        if (collapsed)
+        {
+            PanelFoldersList.Visibility = Visibility.Collapsed;
+            PanelPlaylistsList.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            PanelFoldersList.Visibility = _foldersExpanded ? Visibility.Visible : Visibility.Collapsed;
+            PanelPlaylistsList.Visibility = _playlistsExpanded ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        ApplyLocalization();
+
+        if (animate)
+        {
+            var anim = new DoubleAnimation(target, TimeSpan.FromMilliseconds(90))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            BeginAnimation(WidthProperty, anim);
+        }
+        else
+        {
+            BeginAnimation(WidthProperty, null);
+            Width = target;
+        }
+    }
+
+    public void ToggleCollapsed() => SetCollapsed(!_isCollapsed, animate: true);
+
+    private void BtnToggle_Click(object sender, RoutedEventArgs e) => ToggleCollapsed();
+
+    private void BtnFoldersHeader_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isCollapsed)
+        {
+            SetCollapsed(false, true);
+            _foldersExpanded = true;
+            PanelFoldersList.Visibility = Visibility.Visible;
+            return;
+        }
+        _foldersExpanded = !_foldersExpanded;
+        PanelFoldersList.Visibility = _foldersExpanded ? Visibility.Visible : Visibility.Collapsed;
+        ChevronFolders.Text = _foldersExpanded ? "\uE70D" : "\uE76C";
+    }
+
+    private void BtnPlaylistsHeader_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isCollapsed)
+        {
+            SetCollapsed(false, true);
+            _playlistsExpanded = true;
+            PanelPlaylistsList.Visibility = Visibility.Visible;
+            return;
+        }
+        _playlistsExpanded = !_playlistsExpanded;
+        PanelPlaylistsList.Visibility = _playlistsExpanded ? Visibility.Visible : Visibility.Collapsed;
+        ChevronPlaylists.Text = _playlistsExpanded ? "\uE70D" : "\uE76C";
+    }
+
+    private void FolderItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SidebarFolderItemVm vm })
+        {
+            SetActiveKey($"folder:{vm.Folder.Id}");
+            FolderSelected?.Invoke(vm.Folder);
+        }
+    }
+
+    private void FolderCtxPlayAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SidebarFolderItemVm vm }) FolderPlayAllRequested?.Invoke(vm.Folder);
+    }
+
+    private void FolderCtxMix_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SidebarFolderItemVm vm }) FolderMixRequested?.Invoke(vm.Folder);
+    }
+
+    private void FolderCtxSaveAsPlaylist_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SidebarFolderItemVm vm }) FolderSaveAsPlaylistRequested?.Invoke(vm.Folder);
+    }
+
+    private void FolderCtxRescan_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SidebarFolderItemVm vm }) FolderRescanRequested?.Invoke(vm.Folder);
+    }
+
+    private void FolderCtxRemove_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SidebarFolderItemVm vm }) FolderRemoveRequested?.Invoke(vm.Folder);
+    }
+
+    private void BtnAddFolder_Click(object sender, RoutedEventArgs e) => AddFolderRequested?.Invoke();
+    private void BtnSetRootFolder_Click(object sender, RoutedEventArgs e) => SetRootFolderRequested?.Invoke();
+
+    private void PlaylistItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SidebarPlaylistItemVm vm })
+        {
+            SetActiveKey($"playlist:{vm.Playlist.Name}");
+            PlaylistSelected?.Invoke(vm.Playlist);
+        }
+    }
+
+    private void PlaylistCtxPlay_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SidebarPlaylistItemVm vm }) PlaylistPlayRequested?.Invoke(vm.Playlist);
+    }
+
+    private void PlaylistCtxMix_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SidebarPlaylistItemVm vm }) PlaylistMixRequested?.Invoke(vm.Playlist);
+    }
+
+    private void PlaylistCtxRename_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SidebarPlaylistItemVm vm }) PlaylistRenameRequested?.Invoke(vm.Playlist);
+    }
+
+    private void PlaylistCtxDuplicate_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SidebarPlaylistItemVm vm }) PlaylistDuplicateRequested?.Invoke(vm.Playlist);
+    }
+
+    private void PlaylistCtxExport_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SidebarPlaylistItemVm vm }) PlaylistExportRequested?.Invoke(vm.Playlist);
+    }
+
+    private void PlaylistCtxDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SidebarPlaylistItemVm vm }) PlaylistDeleteRequested?.Invoke(vm.Playlist);
+    }
+
+    private void PlaylistItem_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(TrackDragFormat) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void PlaylistItem_Drop(object sender, DragEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SidebarPlaylistItemVm vm } &&
+            e.Data.GetDataPresent(TrackDragFormat) &&
+            e.Data.GetData(TrackDragFormat) is IReadOnlyList<TrackRef> tracks &&
+            tracks.Count > 0)
+        {
+            TracksDroppedOnPlaylist?.Invoke(vm.Playlist, tracks);
+            e.Handled = true;
+        }
+    }
+
+    private void BtnNewPlaylist_Click(object sender, RoutedEventArgs e) => NewPlaylistRequested?.Invoke();
+
+    private void BtnSettings_Click(object sender, RoutedEventArgs e)
+    {
+        SetActiveKey("settings");
+        SettingsSelected?.Invoke();
+    }
+}

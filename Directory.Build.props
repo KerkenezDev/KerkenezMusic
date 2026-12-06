@@ -1,0 +1,21 @@
+<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Version>1.0.0</Version>
+    <FileVersion>1.0.0.0</FileVersion>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <Company>KerkenezDev</Company>
+    <Authors>Ahmet Ismail Eraslan</Authors>
+    <Product>Kerkenez Music</Product>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+    <PathMap>$(MSBuildProjectDirectory)=/_</PathMap>
+    <MpvWindowsArm64Enabled>false</MpvWindowsArm64Enabled>
+    <MpvWindowsX64TargetDir>.</MpvWindowsX64TargetDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <MpvWindowsX64IncludeFiles Include="libmpv-2.dll" />
+  </ItemGroup>
+</Project>

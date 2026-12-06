@@ -1,0 +1,16 @@
+THIRD-PARTY SOFTWARE NOTICES AND INFORMATION
+
+Kerkenez Music incorporates or interfaces with the following third-party components:
+
+1. libmpv / mpv (Endpne.LibMPV.Windows) & FFmpeg
+   - Client API header: ISC License
+   - Core mpv / FFmpeg binaries: LGPLv2.1+ / GPLv2+ depending on build configuration
+   - https://mpv.io / https://ffmpeg.org
+
+2. TagLibSharp
+   - License: LGPL-2.1-only
+   - https://github.com/mono/taglib-sharp
+
+3. Microsoft.Data.Sqlite & SQLitePCLRaw
+   - License: MIT / Apache-2.0
+   - https://github.com/dotnet/efcore
