@@ -87,60 +87,123 @@
             </Grid>
         </Grid>
 
-        <!-- Right Column: Wide Box-Free Lyrics with Scrollbar Flush at Far-Right Edge -->
+        <!-- Right Column: Wide Box-Free Lyrics with Smooth Highlight Fade & Middle-Anchored Scroll -->
         <Grid Grid.Column="1" Margin="0">
-            <ListBox x:Name="SyncedLyricsList"
-                     Background="Transparent"
-                     BorderThickness="0"
-                     Margin="0"
-                     Padding="36,40,28,48"
-                     VirtualizingPanel.ScrollUnit="Pixel"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                     ScrollViewer.VerticalScrollBarVisibility="Auto"
-                     PreviewMouseWheel="Lyrics_ManualScroll"
-                     Visibility="Collapsed">
-                <ListBox.OpacityMask>
+            <ScrollViewer x:Name="SyncedLyricsScroll"
+                          Margin="0"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          PreviewMouseWheel="Lyrics_ManualScroll"
+                          ScrollChanged="SyncedLyricsScroll_ScrollChanged"
+                          SizeChanged="SyncedLyricsScroll_SizeChanged"
+                          Visibility="Collapsed">
+                <ScrollViewer.OpacityMask>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                         <GradientStop Color="#00000000" Offset="0" />
-                        <GradientStop Color="#FF000000" Offset="0.05" />
-                        <GradientStop Color="#FF000000" Offset="0.95" />
+                        <GradientStop Color="#FF000000" Offset="0.08" />
+                        <GradientStop Color="#FF000000" Offset="0.92" />
                         <GradientStop Color="#00000000" Offset="1" />
                     </LinearGradientBrush>
-                </ListBox.OpacityMask>
-                <ListBox.ItemContainerStyle>
-                    <Style TargetType="ListBoxItem">
-                        <Setter Property="HorizontalContentAlignment" Value="Left" />
-                        <Setter Property="Background" Value="Transparent" />
-                        <Setter Property="Padding" Value="10,7" />
-                        <Setter Property="Cursor" Value="Hand" />
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate TargetType="ListBoxItem">
-                                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
-                                        <ContentPresenter />
-                                    </Border>
-                                    <ControlTemplate.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Bd" Property="Background" Value="#14FFFFFF" />
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
-                </ListBox.ItemContainerStyle>
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <TextBlock Text="{Binding Text}"
-                                   TextWrapping="Wrap"
-                                   FontSize="{Binding FontSize}"
-                                   FontWeight="{Binding FontWeight}"
-                                   Foreground="{Binding Foreground}"
-                                   MouseLeftButtonUp="SyncedLine_Click"
-                                   Tag="{Binding TimestampMs}" />
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
+                </ScrollViewer.OpacityMask>
+                <StackPanel x:Name="SyncedLyricsContent" Margin="36,0,28,0">
+                    <Border x:Name="LyricsTopSpacer" Height="96" IsHitTestVisible="False" />
+                    <ItemsControl x:Name="SyncedLyricsItems">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border x:Name="RowBd"
+                                        Background="Transparent"
+                                        CornerRadius="8"
+                                        Padding="10,9"
+                                        Margin="0,2"
+                                        Cursor="Hand"
+                                        MouseLeftButtonUp="SyncedLine_Click"
+                                        Tag="{Binding TimestampMs}">
+                                    <TextBlock x:Name="LyricText"
+                                               Text="{Binding Text}"
+                                               TextWrapping="Wrap"
+                                               FontSize="20.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="#FFFFFF"
+                                               Opacity="0.34"
+                                               RenderTransformOrigin="0,0.5">
+                                        <TextBlock.RenderTransform>
+                                            <ScaleTransform x:Name="LineScale" ScaleX="1" ScaleY="1" />
+                                        </TextBlock.RenderTransform>
+                                    </TextBlock>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <Trigger SourceName="RowBd" Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="RowBd" Property="Background" Value="#14FFFFFF" />
+                                    </Trigger>
+                                    <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                        <DataTrigger.EnterActions>
+                                            <BeginStoryboard>
+                                                <Storyboard>
+                                                    <DoubleAnimation Storyboard.TargetName="LyricText"
+                                                                     Storyboard.TargetProperty="Opacity"
+                                                                     To="1.0"
+                                                                     Duration="0:0:0.22">
+                                                        <DoubleAnimation.EasingFunction>
+                                                            <CubicEase EasingMode="EaseOut" />
+                                                        </DoubleAnimation.EasingFunction>
+                                                    </DoubleAnimation>
+                                                    <DoubleAnimation Storyboard.TargetName="LineScale"
+                                                                     Storyboard.TargetProperty="ScaleX"
+                                                                     To="1.045"
+                                                                     Duration="0:0:0.22">
+                                                        <DoubleAnimation.EasingFunction>
+                                                            <CubicEase EasingMode="EaseOut" />
+                                                        </DoubleAnimation.EasingFunction>
+                                                    </DoubleAnimation>
+                                                    <DoubleAnimation Storyboard.TargetName="LineScale"
+                                                                     Storyboard.TargetProperty="ScaleY"
+                                                                     To="1.045"
+                                                                     Duration="0:0:0.22">
+                                                        <DoubleAnimation.EasingFunction>
+                                                            <CubicEase EasingMode="EaseOut" />
+                                                        </DoubleAnimation.EasingFunction>
+                                                    </DoubleAnimation>
+                                                </Storyboard>
+                                            </BeginStoryboard>
+                                        </DataTrigger.EnterActions>
+                                        <DataTrigger.ExitActions>
+                                            <BeginStoryboard>
+                                                <Storyboard>
+                                                    <DoubleAnimation Storyboard.TargetName="LyricText"
+                                                                     Storyboard.TargetProperty="Opacity"
+                                                                     To="0.34"
+                                                                     Duration="0:0:0.26">
+                                                        <DoubleAnimation.EasingFunction>
+                                                            <CubicEase EasingMode="EaseOut" />
+                                                        </DoubleAnimation.EasingFunction>
+                                                    </DoubleAnimation>
+                                                    <DoubleAnimation Storyboard.TargetName="LineScale"
+                                                                     Storyboard.TargetProperty="ScaleX"
+                                                                     To="1.0"
+                                                                     Duration="0:0:0.26">
+                                                        <DoubleAnimation.EasingFunction>
+                                                            <CubicEase EasingMode="EaseOut" />
+                                                        </DoubleAnimation.EasingFunction>
+                                                    </DoubleAnimation>
+                                                    <DoubleAnimation Storyboard.TargetName="LineScale"
+                                                                     Storyboard.TargetProperty="ScaleY"
+                                                                     To="1.0"
+                                                                     Duration="0:0:0.26">
+                                                        <DoubleAnimation.EasingFunction>
+                                                            <CubicEase EasingMode="EaseOut" />
+                                                        </DoubleAnimation.EasingFunction>
+                                                    </DoubleAnimation>
+                                                </Storyboard>
+                                            </BeginStoryboard>
+                                        </DataTrigger.ExitActions>
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Border x:Name="LyricsBottomSpacer" Height="220" IsHitTestVisible="False" />
+                </StackPanel>
+            </ScrollViewer>
 
             <ScrollViewer x:Name="PlainLyricsScroll"
                           Margin="0"

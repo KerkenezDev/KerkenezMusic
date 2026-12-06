@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using KerkenezMusic.Core.Languages;
 using KerkenezMusic.Core.Models;
 using KerkenezMusic.UI.Services;
@@ -13,8 +14,6 @@ namespace KerkenezMusic.UI.Views;
 
 public sealed class SyncedLyricLineVm : INotifyPropertyChanged
 {
-    private static readonly Brush ActiveBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
-    private static readonly Brush InactiveBrush = new SolidColorBrush(Color.FromArgb(0x5C, 0xFF, 0xFF, 0xFF));
     private bool _isActive;
 
     public long TimestampMs { get; init; }
@@ -29,26 +28,28 @@ public sealed class SyncedLyricLineVm : INotifyPropertyChanged
             {
                 _isActive = value;
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsActive)));
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FontSize)));
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FontWeight)));
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Foreground)));
             }
         }
     }
-
-    public double FontSize => _isActive ? 23.0 : 18.5;
-    public FontWeight FontWeight => _isActive ? FontWeights.Bold : FontWeights.SemiBold;
-    public Brush Foreground => _isActive ? ActiveBrush : InactiveBrush;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 }
 
 public partial class ExpandedNowPlayingView : UserControl
 {
+    private const double ScrollAnimDurationMs = 280.0;
+
     private readonly ObservableCollection<SyncedLyricLineVm> _syncedLines = new();
     private string? _loadedTrackUri;
     private long _manualScrollPauseUntilTick;
     private int _activeLineIndex = -1;
+    private long _lastPositionMs;
+
+    private bool _scrollAnimActive;
+    private long _scrollAnimStartTick;
+    private double _scrollFromY;
+    private double _scrollToY;
+    private bool _isProgrammaticScroll;
 
     public event Action<long>? SeekToTimestampRequested;
     public event Func<Task<LyricsDocument>>? FetchLyricsRequested;
@@ -60,7 +61,8 @@ public partial class ExpandedNowPlayingView : UserControl
         var iconFont = IconFontHelper.GetIconFontFamily();
         IconPlaceholder.FontFamily = iconFont;
         IconCollapse.FontFamily = iconFont;
-        SyncedLyricsList.ItemsSource = _syncedLines;
+        SyncedLyricsItems.ItemsSource = _syncedLines;
+        Unloaded += (_, _) => StopScrollAnimation();
         ApplyLocalization();
     }
 
@@ -74,6 +76,7 @@ public partial class ExpandedNowPlayingView : UserControl
 
     public void ReleaseHeavyAssets()
     {
+        StopScrollAnimation();
         ImgFullCover.Source = null;
         CoverPlaceholderBg.Visibility = Visibility.Visible;
         _loadedTrackUri = null;
@@ -135,7 +138,11 @@ public partial class ExpandedNowPlayingView : UserControl
     }
 
     public void UpdateActiveLyricPosition(long positionMs)
+        => UpdateActiveLyricPosition(positionMs, animateScroll: true);
+
+    private void UpdateActiveLyricPosition(long positionMs, bool animateScroll)
     {
+        _lastPositionMs = positionMs;
         if (_syncedLines.Count == 0) return;
 
         int nextIdx = -1;
@@ -157,9 +164,88 @@ public partial class ExpandedNowPlayingView : UserControl
             _syncedLines[_activeLineIndex].IsActive = true;
             if (Environment.TickCount64 > _manualScrollPauseUntilTick)
             {
-                SyncedLyricsList.ScrollIntoView(_syncedLines[_activeLineIndex]);
+                ScrollActiveLineToMiddle(_activeLineIndex, animateScroll);
             }
         }
+    }
+
+    private double ComputeTargetScrollOffsetForLine(int lineIndex)
+    {
+        if (lineIndex < 0 || lineIndex >= _syncedLines.Count) return 0.0;
+        if (SyncedLyricsItems.ItemContainerGenerator.ContainerFromIndex(lineIndex) is not FrameworkElement elem || elem.ActualHeight <= 0)
+            return SyncedLyricsScroll.VerticalOffset;
+
+        double elemTop = elem.TransformToAncestor(SyncedLyricsContent).Transform(new Point(0, 0)).Y;
+        double elemCenterY = elemTop + elem.ActualHeight * 0.5;
+        double anchorY = SyncedLyricsScroll.ViewportHeight * 0.42;
+        return Math.Clamp(elemCenterY - anchorY, 0.0, SyncedLyricsScroll.ScrollableHeight);
+    }
+
+    private void ScrollActiveLineToMiddle(int lineIndex, bool animate)
+    {
+        if (lineIndex < 0 || lineIndex >= _syncedLines.Count) return;
+
+        if (SyncedLyricsScroll.ViewportHeight <= 0 ||
+            SyncedLyricsItems.ItemContainerGenerator.ContainerFromIndex(lineIndex) is not FrameworkElement elem ||
+            elem.ActualHeight <= 0)
+        {
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                if (_activeLineIndex == lineIndex && SyncedLyricsScroll.Visibility == Visibility.Visible)
+                    ScrollActiveLineToMiddle(lineIndex, animate);
+            });
+            return;
+        }
+
+        double targetOffset = ComputeTargetScrollOffsetForLine(lineIndex);
+        if (!animate || Math.Abs(targetOffset - SyncedLyricsScroll.VerticalOffset) < 1.0)
+        {
+            StopScrollAnimation();
+            SetScrollOffsetProgrammatically(targetOffset);
+            return;
+        }
+
+        _scrollFromY = SyncedLyricsScroll.VerticalOffset;
+        _scrollToY = targetOffset;
+        _scrollAnimStartTick = Environment.TickCount64;
+        if (!_scrollAnimActive)
+        {
+            _scrollAnimActive = true;
+            CompositionTarget.Rendering += OnScrollAnimationFrame;
+        }
+    }
+
+    private void OnScrollAnimationFrame(object? sender, EventArgs e)
+    {
+        if (!_scrollAnimActive) return;
+
+        double t = Math.Clamp((Environment.TickCount64 - _scrollAnimStartTick) / ScrollAnimDurationMs, 0.0, 1.0);
+        double ease = 1.0 - Math.Pow(1.0 - t, 3.0);
+        double nextY = _scrollFromY + (_scrollToY - _scrollFromY) * ease;
+        SetScrollOffsetProgrammatically(nextY);
+
+        if (t >= 1.0)
+            StopScrollAnimation();
+    }
+
+    private void SetScrollOffsetProgrammatically(double offset)
+    {
+        _isProgrammaticScroll = true;
+        try
+        {
+            SyncedLyricsScroll.ScrollToVerticalOffset(offset);
+        }
+        finally
+        {
+            _isProgrammaticScroll = false;
+        }
+    }
+
+    private void StopScrollAnimation()
+    {
+        if (!_scrollAnimActive) return;
+        _scrollAnimActive = false;
+        CompositionTarget.Rendering -= OnScrollAnimationFrame;
     }
 
     private async Task LoadCoverAndLyricsAsync(TrackRef track)
@@ -198,8 +284,11 @@ public partial class ExpandedNowPlayingView : UserControl
 
     private void DisplayLyrics(LyricsDocument doc)
     {
+        StopScrollAnimation();
         _syncedLines.Clear();
         _activeLineIndex = -1;
+        _manualScrollPauseUntilTick = 0;
+        SetScrollOffsetProgrammatically(0);
 
         if (!doc.HasLyrics)
         {
@@ -215,26 +304,47 @@ public partial class ExpandedNowPlayingView : UserControl
             {
                 _syncedLines.Add(new SyncedLyricLineVm { TimestampMs = line.TimestampMs, Text = line.Text });
             }
-            SyncedLyricsList.Visibility = Visibility.Visible;
+            SyncedLyricsScroll.Visibility = Visibility.Visible;
             PlainLyricsScroll.Visibility = Visibility.Collapsed;
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => UpdateActiveLyricPosition(_lastPositionMs, animateScroll: false));
         }
         else
         {
             TxtPlainLyrics.Text = doc.PlainText;
             PlainLyricsScroll.Visibility = Visibility.Visible;
-            SyncedLyricsList.Visibility = Visibility.Collapsed;
+            SyncedLyricsScroll.Visibility = Visibility.Collapsed;
         }
     }
 
     private void ShowNoLyrics()
     {
-        SyncedLyricsList.Visibility = Visibility.Collapsed;
+        StopScrollAnimation();
+        SyncedLyricsScroll.Visibility = Visibility.Collapsed;
         PlainLyricsScroll.Visibility = Visibility.Collapsed;
         NoLyricsPanel.Visibility = Visibility.Visible;
     }
 
+    private void SyncedLyricsScroll_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        double vpH = SyncedLyricsScroll.ViewportHeight;
+        if (vpH <= 0) vpH = e.NewSize.Height;
+        if (vpH <= 0) return;
+
+        LyricsTopSpacer.Height = Math.Max(64.0, vpH * 0.22);
+        LyricsBottomSpacer.Height = Math.Max(140.0, vpH * 0.56);
+    }
+
+    private void SyncedLyricsScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (!_isProgrammaticScroll && !_scrollAnimActive && Math.Abs(e.VerticalChange) > 0.5)
+        {
+            _manualScrollPauseUntilTick = Environment.TickCount64 + 4500;
+        }
+    }
+
     private void Lyrics_ManualScroll(object sender, MouseWheelEventArgs e)
     {
+        StopScrollAnimation();
         _manualScrollPauseUntilTick = Environment.TickCount64 + 4500;
     }
 
@@ -242,6 +352,7 @@ public partial class ExpandedNowPlayingView : UserControl
     {
         if (sender is FrameworkElement { Tag: long tsMs })
         {
+            _manualScrollPauseUntilTick = 0;
             SeekToTimestampRequested?.Invoke(tsMs);
         }
     }
