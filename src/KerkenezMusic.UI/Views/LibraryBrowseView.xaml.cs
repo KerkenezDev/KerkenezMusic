@@ -265,6 +265,28 @@ public partial class LibraryBrowseView : UserControl, ILocalizableView
         GridModeRoot.Visibility = Visibility.Visible;
     }
 
+    public bool TryOpenDetailByTitle(string title, string? artistHint = null)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return false;
+
+        var exact = _cards
+            .Where(c => string.Equals(c.Title, title.Trim(), StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        if (exact.Count == 0) return false;
+
+        CatalogCardViewModel? chosen = null;
+        if (!string.IsNullOrWhiteSpace(artistHint) && exact.Count > 1)
+        {
+            chosen = exact.FirstOrDefault(c =>
+                c.Subtitle.Contains(artistHint.Trim(), StringComparison.OrdinalIgnoreCase));
+        }
+
+        chosen ??= exact[0];
+        ShowDetailForCard(chosen);
+        return true;
+    }
+
     public void FocusSearchBox()
     {
         if (IsInDetailView) ExitDetailView();

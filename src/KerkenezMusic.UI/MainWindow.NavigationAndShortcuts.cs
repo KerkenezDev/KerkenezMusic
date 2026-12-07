@@ -9,6 +9,7 @@ using System.Windows.Media.Animation;
 using KerkenezMusic.Core.Ipc;
 using KerkenezMusic.Core.Languages;
 using KerkenezMusic.Core.Models;
+using KerkenezMusic.Core.Navigation;
 using KerkenezMusic.Core.Services;
 using KerkenezMusic.UI.Controls;
 using KerkenezMusic.UI.Dialogs;
@@ -260,22 +261,96 @@ public partial class MainWindow
         _bottomBar.UpdateState(_playback);
         _queuePanel.UpdateQueue(_queue);
         _queuePanel.UpdateAutoRadioState(_settings.AutoRadioOnQueueEnd);
-        _ = RefreshMixesAsync(forceRefresh: false);
 
-        if (_folders.Count > 0)
+        _ = RestoreStartupSourceAsync();
+    }
+
+    private async Task RestoreStartupSourceAsync()
+    {
+        var target = StartupSourceResolver.Resolve(_playback, _queue, _folders, _playlists);
+
+        switch (target.Kind)
         {
-            Sidebar.SetActiveKey($"folder:{_folders[0].Id}");
-            _ = OpenFolderViewAsync(_folders[0]);
+            case StartupTargetKind.Folder:
+            {
+                var folder = _folders.FirstOrDefault(f => string.Equals(f.Id, target.FolderId, StringComparison.OrdinalIgnoreCase));
+                if (folder != null)
+                {
+                    Sidebar.SetActiveKey($"folder:{folder.Id}");
+                    await OpenFolderViewAsync(folder);
+                    _ = RefreshMixesAsync(forceRefresh: false);
+                    return;
+                }
+                break;
+            }
+            case StartupTargetKind.Playlist:
+            {
+                var pl = _playlists.FirstOrDefault(p => string.Equals(p.Name, target.PlaylistName, StringComparison.OrdinalIgnoreCase));
+                if (pl != null)
+                {
+                    Sidebar.SetActiveKey($"playlist:{pl.Name}");
+                    await OpenPlaylistViewAsync(pl);
+                    _ = RefreshMixesAsync(forceRefresh: false);
+                    return;
+                }
+                break;
+            }
+            case StartupTargetKind.Album:
+            {
+                _ = RefreshMixesAsync(forceRefresh: false);
+                await OpenCatalogBrowseViewAsync(CatalogBrowseKind.Albums);
+                if (!string.IsNullOrWhiteSpace(target.AlbumName))
+                    _browseView.TryOpenDetailByTitle(target.AlbumName, target.ArtistName);
+                return;
+            }
+            case StartupTargetKind.Artist:
+            {
+                _ = RefreshMixesAsync(forceRefresh: false);
+                await OpenCatalogBrowseViewAsync(CatalogBrowseKind.Artists);
+                if (!string.IsNullOrWhiteSpace(target.ArtistName))
+                    _browseView.TryOpenDetailByTitle(target.ArtistName);
+                return;
+            }
+            case StartupTargetKind.Mix:
+            {
+                await RefreshMixesAsync(forceRefresh: false);
+                var mix = FindMixByStartupLabel(target.MixLabel);
+                if (mix != null)
+                    await OpenMixViewAsync(mix);
+                else
+                    await OpenMixesHubAsync();
+                return;
+            }
+            case StartupTargetKind.MixesHub:
+            {
+                await OpenMixesHubAsync();
+                return;
+            }
         }
-        else if (_playlists.Count > 0)
-        {
-            Sidebar.SetActiveKey($"playlist:{_playlists[0].Name}");
-            _ = OpenPlaylistViewAsync(_playlists[0]);
-        }
-        else
-        {
-            _topBar.SetHeader(Lang.T(StringKeys.AppTitle), "", showQuickActions: true);
-        }
+
+        _topBar.SetHeader(Lang.T(StringKeys.AppTitle), "", showQuickActions: true);
+        _ = RefreshMixesAsync(forceRefresh: false);
+    }
+
+    private GeneratedMix? FindMixByStartupLabel(string? mixLabel)
+    {
+        if (string.IsNullOrWhiteSpace(mixLabel) || _loadedMixes.Count == 0)
+            return null;
+
+        string trimmed = mixLabel.Trim();
+        var exact = _loadedMixes.FirstOrDefault(m =>
+            string.Equals(m.Title, trimmed, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(m.Id, trimmed, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(MixesOverviewView.FormatMixDisplayTitle(m), trimmed, StringComparison.OrdinalIgnoreCase));
+        if (exact != null) return exact;
+
+        if (trimmed.Contains("Daylist", StringComparison.OrdinalIgnoreCase))
+            return _loadedMixes.FirstOrDefault(m => m.Kind == MixKind.Daylist);
+
+        if (trimmed.Contains("Rediscover", StringComparison.OrdinalIgnoreCase))
+            return _loadedMixes.FirstOrDefault(m => m.Kind == MixKind.Rediscover);
+
+        return null;
     }
 
     partial void OnIpcEventDispatched(string eventName, JsonElement? payload)
