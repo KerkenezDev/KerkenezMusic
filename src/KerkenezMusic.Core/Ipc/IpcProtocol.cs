@@ -94,6 +94,13 @@ public static class IpcCommands
     public const string GetDaemonDiagnostics = "get_daemon_diagnostics";
     public const string GetRecentLogs = "get_recent_logs";
     public const string ShutdownDaemon = "shutdown_daemon";
+
+    public const string GetMixesHub = "get_mixes_hub";
+    public const string StartRadio = "start_radio";
+    public const string SetAutoRadio = "set_auto_radio";
+    public const string GetTelemetryStats = "get_telemetry_stats";
+    public const string ClearListeningHistory = "clear_listening_history";
+    public const string ReanalyzeSonicFeatures = "reanalyze_sonic_features";
 }
 
 public static class IpcEvents
@@ -102,6 +109,7 @@ public static class IpcEvents
     public const string PositionTick = "position_tick";
     public const string QueueChanged = "queue_changed";
     public const string LibraryChanged = "library_changed";
+    public const string MixesChanged = "mixes_changed";
     public const string SettingsUpdated = "settings_updated";
     public const string LogLine = "log_line";
 }

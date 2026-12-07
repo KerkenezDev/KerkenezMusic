@@ -7,6 +7,7 @@ using KerkenezMusic.Core.Languages;
 using KerkenezMusic.Core.Library;
 using KerkenezMusic.Core.Models;
 using KerkenezMusic.Core.Queue;
+using KerkenezMusic.Core.Recommendations;
 using KerkenezMusic.Core.Services;
 
 namespace KerkenezMusic.Daemon;
@@ -26,14 +27,47 @@ public sealed class DaemonHost : IDisposable
     private readonly LyricsService _lyricsService;
     private readonly LibraryWatcherService _watcher;
     private readonly SmtcController _smtc;
+    private readonly ListeningTelemetryDb _listeningDb;
+    private readonly BackgroundSonicAnalyzer _sonicAnalyzer;
 
     private readonly Timer _queueSaveTimer;
     private readonly SemaphoreSlim _playbackLock = new(1, 1);
+    private readonly object _sessionLock = new();
+    private readonly object _mixCacheLock = new();
 
     private PlaybackTelemetry _currentTelemetry = new();
     private DominantPalette _currentPalette = DominantPalette.DefaultFallback;
     private string? _preloadedEntryId;
+    private ActiveListenSession? _activeSession;
+    private TrackRef? _lastSessionTrack;
+    private DateTimeOffset _lastSessionTrackEndedUtc;
+    private bool _lastSessionWasEarlySkip;
+    private MixesHubSnapshot? _cachedMixes;
+    private TimeBucket _cachedMixBucket;
+    private string _cachedMixDateKey = "";
+    private int _mixRefreshSalt;
+    private int _radioSeedCounter;
     private bool _disposed;
+
+    private sealed class ActiveListenSession
+    {
+        public required TrackRef Track { get; init; }
+        public required string SourceKind { get; init; }
+        public required DateTimeOffset StartedUtc { get; init; }
+        public required TimeBucket TimeBucket { get; init; }
+        public required bool IsWeekend { get; init; }
+        public long DurationMs { get; set; }
+        public bool IsPlaying { get; set; }
+        public long LastResumeTickMs { get; set; }
+        public long AccumulatedPlayMs { get; set; }
+        public long LastObservedPosMs { get; set; }
+        public long MaxObservedPosMs { get; set; }
+        public int SeekBackCount { get; set; }
+        public bool HasSyncedLyrics { get; set; }
+        public long LastLyricMs { get; set; }
+        public int TotalLyricLines { get; set; }
+        public long[] SyncedLineTimestamps { get; set; } = Array.Empty<long>();
+    }
 
     public ConfigService ConfigService => _configService;
     public QueueEngine Queue => _queue;
@@ -68,6 +102,13 @@ public sealed class DaemonHost : IDisposable
         _lyricsService = new LyricsService();
         _watcher = new LibraryWatcherService(GetEffectiveWatchedFolders, () => _configService.Settings.DefaultLibraryRootFolder, _scanner);
         _smtc = new SmtcController();
+        _listeningDb = new ListeningTelemetryDb(_paths);
+        _sonicAnalyzer = new BackgroundSonicAnalyzer(_indexDb, () => _configService.Settings.EnableSonicAnalysis);
+        _sonicAnalyzer.BatchCompleted += () =>
+        {
+            InvalidateMixCache();
+            BroadcastEvent?.Invoke(IpcEvents.MixesChanged, null);
+        };
 
         _queueSaveTimer = new Timer(_ => SaveQueueNow(), null, Timeout.Infinite, Timeout.Infinite);
 
@@ -96,6 +137,7 @@ public sealed class DaemonHost : IDisposable
         try
         {
             await RescanAllFoldersInternalAsync();
+            _sonicAnalyzer.TriggerScan();
         }
         catch (Exception ex)
         {
@@ -107,6 +149,24 @@ public sealed class DaemonHost : IDisposable
     {
         _audio.PlaybackStateChanged += status =>
         {
+            lock (_sessionLock)
+            {
+                if (_activeSession != null)
+                {
+                    long nowMs = Environment.TickCount64;
+                    if (status == PlaybackStatus.Playing && !_activeSession.IsPlaying)
+                    {
+                        _activeSession.IsPlaying = true;
+                        _activeSession.LastResumeTickMs = nowMs;
+                    }
+                    else if (status != PlaybackStatus.Playing && _activeSession.IsPlaying)
+                    {
+                        _activeSession.AccumulatedPlayMs += Math.Max(0, nowMs - _activeSession.LastResumeTickMs);
+                        _activeSession.IsPlaying = false;
+                    }
+                }
+            }
+
             var cur = _queue.CurrentEntry;
             _smtc.UpdatePlaybackState(status, cur?.Track, null);
             TrayStateChanged?.Invoke(status, cur?.Track);
@@ -121,6 +181,20 @@ public sealed class DaemonHost : IDisposable
 
         _audio.PositionChanged += (posMs, durMs) =>
         {
+            lock (_sessionLock)
+            {
+                if (_activeSession != null)
+                {
+                    if (durMs > 0) _activeSession.DurationMs = durMs;
+                    if (posMs >= 0)
+                    {
+                        _activeSession.LastObservedPosMs = posMs;
+                        if (posMs > _activeSession.MaxObservedPosMs)
+                            _activeSession.MaxObservedPosMs = posMs;
+                    }
+                }
+            }
+
             if (durMs > 20_000 && (durMs - posMs) <= 15_500)
             {
                 _ = TryPreloadNextAsync();
@@ -141,7 +215,10 @@ public sealed class DaemonHost : IDisposable
     {
         _watcher.LibraryUpdated += () =>
         {
+            InvalidateMixCache();
             BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+            BroadcastEvent?.Invoke(IpcEvents.MixesChanged, null);
+            _sonicAnalyzer.TriggerScan();
         };
     }
 
@@ -303,6 +380,7 @@ public sealed class DaemonHost : IDisposable
 
     public void Stop()
     {
+        FlushListeningSession(PlaybackEndReason.Stopped);
         _audio.Stop();
         _preloadedEntryId = null;
         _currentPalette = DominantPalette.DefaultFallback;
@@ -313,10 +391,15 @@ public sealed class DaemonHost : IDisposable
 
     public async Task NextTrackAsync()
     {
+        FlushListeningSession(PlaybackEndReason.ManualNext);
         var next = _queue.MoveNext(isAutoAdvance: false);
         if (next != null)
         {
             await PlayEntryAsync(next);
+        }
+        else if (_configService.Settings.AutoRadioOnQueueEnd && await TryAppendAutoRadioAndAdvanceAsync())
+        {
+            // Auto-Radio appended & started playback
         }
         else
         {
@@ -330,10 +413,11 @@ public sealed class DaemonHost : IDisposable
     {
         if (_audio.PositionMs > 4000)
         {
-            _audio.Seek(TimeSpan.Zero);
+            SeekToMs(0);
             return;
         }
 
+        FlushListeningSession(PlaybackEndReason.ManualPrevious);
         var prev = _queue.MovePrevious();
         if (prev != null)
         {
@@ -345,6 +429,7 @@ public sealed class DaemonHost : IDisposable
 
     public async Task JumpToQueueIndexAsync(int index)
     {
+        FlushListeningSession(PlaybackEndReason.ManualJump);
         var jumped = _queue.JumpTo(index);
         ScheduleQueueSave();
         BroadcastEvent?.Invoke(IpcEvents.QueueChanged, _queue.GetSnapshot());
@@ -362,7 +447,17 @@ public sealed class DaemonHost : IDisposable
 
     public void SeekToMs(long seekMs)
     {
-        _audio.Seek(TimeSpan.FromMilliseconds(Math.Max(0, seekMs)));
+        long target = Math.Max(0, seekMs);
+        lock (_sessionLock)
+        {
+            if (_activeSession != null)
+            {
+                if (target + 5_000 < _activeSession.LastObservedPosMs && _activeSession.IsPlaying)
+                    _activeSession.SeekBackCount++;
+                _activeSession.LastObservedPosMs = target;
+            }
+        }
+        _audio.Seek(TimeSpan.FromMilliseconds(target));
         BroadcastEvent?.Invoke(IpcEvents.PositionTick, new
         {
             positionMs = _audio.PositionMs,
@@ -452,10 +547,16 @@ public sealed class DaemonHost : IDisposable
 
     private async Task HandleTrackEndedAsync(bool wasError, string? errMsg)
     {
+        FlushListeningSession(wasError ? PlaybackEndReason.Error : PlaybackEndReason.Completed);
+
         var next = _queue.MoveNext(isAutoAdvance: true);
         if (next != null)
         {
             await PlayEntryAsync(next);
+        }
+        else if (!wasError && _configService.Settings.AutoRadioOnQueueEnd && await TryAppendAutoRadioAndAdvanceAsync())
+        {
+            // Auto-Radio queued & started seamlessly
         }
         else
         {
@@ -470,6 +571,7 @@ public sealed class DaemonHost : IDisposable
         await _playbackLock.WaitAsync();
         try
         {
+            FlushListeningSession(PlaybackEndReason.ManualJump);
             _preloadedEntryId = null;
 
             if (string.IsNullOrWhiteSpace(entry.Track.TrackUri) || !File.Exists(entry.Track.TrackUri))
@@ -479,6 +581,7 @@ public sealed class DaemonHost : IDisposable
             }
 
             await _audio.LoadAndPlayAsync(new AudioSource { Uri = entry.Track.TrackUri });
+            BeginListeningSession(entry);
 
             byte[]? coverBytes = _coverExtractor.ExtractFullResolutionBytes(entry.Track.TrackUri);
             _currentPalette = await DominantColorExtractor.ExtractFromImageBytesAsync(coverBytes);
@@ -804,11 +907,14 @@ public sealed class DaemonHost : IDisposable
 
             case IpcCommands.SaveSettings:
                 var newSettings = Deserialize<AppSettings>(payload)!;
+                bool sonicToggledOn = !_configService.Settings.EnableSonicAnalysis && newSettings.EnableSonicAnalysis;
                 _configService.SaveConfig(newSettings);
                 LanguageManager.Instance.InitializeFromCultureOrConfig(newSettings.Language);
                 ApplyAudioSettings(newSettings);
                 _smtc.SetEnabled(newSettings.EnableSmtc);
                 _watcher.Configure(newSettings.AutoWatchFolders);
+                if (!newSettings.EnableSonicAnalysis) _sonicAnalyzer.StopCurrentRun();
+                else if (sonicToggledOn) _sonicAnalyzer.TriggerScan(immediate: true);
                 BroadcastEvent?.Invoke(IpcEvents.SettingsUpdated, _configService.Settings.Clone());
                 return _configService.Settings.Clone();
 
@@ -840,6 +946,37 @@ public sealed class DaemonHost : IDisposable
             case IpcCommands.ShutdownDaemon:
                 SaveQueueNow();
                 ShutdownRequested?.Invoke();
+                return true;
+
+            case IpcCommands.GetMixesHub:
+                bool forceRefresh = payload.HasValue && payload.Value.ValueKind == JsonValueKind.True;
+                return BuildMixesHubSnapshot(forceRefresh);
+
+            case IpcCommands.StartRadio:
+                var radioReq = Deserialize<RadioSeedRequest>(payload) ?? new RadioSeedRequest();
+                return await StartRadioAsync(radioReq);
+
+            case IpcCommands.SetAutoRadio:
+                bool autoRadio = payload.HasValue && payload.Value.GetBoolean();
+                _configService.Settings.AutoRadioOnQueueEnd = autoRadio;
+                _configService.SaveConfig();
+                BroadcastEvent?.Invoke(IpcEvents.SettingsUpdated, _configService.Settings.Clone());
+                return autoRadio;
+
+            case IpcCommands.GetTelemetryStats:
+                return BuildTasteInsightsSnapshot();
+
+            case IpcCommands.ClearListeningHistory:
+                _listeningDb.ClearAll();
+                InvalidateMixCache();
+                BroadcastEvent?.Invoke(IpcEvents.MixesChanged, null);
+                return true;
+
+            case IpcCommands.ReanalyzeSonicFeatures:
+                _indexDb.ClearSonicFeatures();
+                _sonicAnalyzer.TriggerScan(immediate: true);
+                InvalidateMixCache();
+                BroadcastEvent?.Invoke(IpcEvents.MixesChanged, null);
                 return true;
 
             default:
@@ -889,6 +1026,302 @@ public sealed class DaemonHost : IDisposable
         return LibraryCatalogAggregator.Build(indexed, playlistMap, req);
     }
 
+    private void BeginListeningSession(QueueEntry entry)
+    {
+        if (!_configService.Settings.EnableListeningTelemetry)
+            return;
+
+        DateTimeOffset nowUtc = DateTimeOffset.UtcNow;
+        DateTime nowLocal = nowUtc.ToLocalTime().DateTime;
+        var session = new ActiveListenSession
+        {
+            Track = entry.Track,
+            SourceKind = string.IsNullOrWhiteSpace(entry.SourceKind) ? "Single" : entry.SourceKind,
+            StartedUtc = nowUtc,
+            TimeBucket = TimeBucketHelper.FromLocalTime(nowLocal),
+            IsWeekend = nowLocal.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday,
+            DurationMs = entry.Track.DurationMs,
+            IsPlaying = true,
+            LastResumeTickMs = Environment.TickCount64
+        };
+
+        lock (_sessionLock)
+        {
+            _activeSession = session;
+        }
+
+        // Populate synced lyric timings off-thread so track start stays instantaneous
+        string trackUri = entry.Track.TrackUri;
+        _ = Task.Run(() => PopulateSessionLyricTimings(session, trackUri));
+    }
+
+    private void PopulateSessionLyricTimings(ActiveListenSession session, string trackUri)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(trackUri) || !File.Exists(trackUri)) return;
+            var fi = new FileInfo(trackUri);
+            var cached = _listeningDb.GetCachedLyricTiming(trackUri);
+
+            if (cached != null &&
+                cached.FileSizeBytes == fi.Length &&
+                cached.LastWriteUtcTicks == fi.LastWriteTimeUtc.Ticks &&
+                !cached.HasSyncedLyrics)
+            {
+                return;
+            }
+
+            var doc = _lyricsService.LoadOnDemand(trackUri);
+            bool synced = doc.HasLyrics && doc.IsSynced && doc.Lines.Count > 0;
+            long[] timestamps = synced ? doc.Lines.Select(l => l.TimestampMs).OrderBy(t => t).ToArray() : Array.Empty<long>();
+            long lastMs = timestamps.Length > 0 ? timestamps[^1] : 0;
+
+            _listeningDb.UpsertLyricTiming(new CachedLyricTiming(
+                trackUri,
+                fi.Length,
+                fi.LastWriteTimeUtc.Ticks,
+                synced,
+                lastMs,
+                timestamps.Length));
+
+            if (!synced) return;
+
+            lock (_sessionLock)
+            {
+                if (ReferenceEquals(_activeSession, session))
+                {
+                    session.HasSyncedLyrics = true;
+                    session.LastLyricMs = lastMs;
+                    session.TotalLyricLines = timestamps.Length;
+                    session.SyncedLineTimestamps = timestamps;
+                }
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private void FlushListeningSession(PlaybackEndReason reason)
+    {
+        ActiveListenSession? session;
+        lock (_sessionLock)
+        {
+            session = _activeSession;
+            _activeSession = null;
+        }
+
+        if (session == null || !_configService.Settings.EnableListeningTelemetry)
+            return;
+
+        if (session.IsPlaying)
+        {
+            session.AccumulatedPlayMs += Math.Max(0, Environment.TickCount64 - session.LastResumeTickMs);
+            session.IsPlaying = false;
+        }
+
+        DateTimeOffset nowUtc = DateTimeOffset.UtcNow;
+        long durMs = session.DurationMs > 0 ? session.DurationMs : session.Track.DurationMs;
+        int heardLines = 0;
+        if (session.HasSyncedLyrics && session.SyncedLineTimestamps.Length > 0)
+        {
+            long maxPos = session.MaxObservedPosMs;
+            foreach (long ts in session.SyncedLineTimestamps)
+            {
+                if (ts <= maxPos + 600) heardLines++;
+                else break;
+            }
+        }
+
+        var ev = new TrackListeningEvent
+        {
+            TrackUri = session.Track.TrackUri,
+            Artist = session.Track.Artist,
+            Album = session.Track.Album,
+            SourceKind = session.SourceKind,
+            DurationMs = durMs,
+            ActivePlayMs = session.AccumulatedPlayMs,
+            ExitPositionMs = session.LastObservedPosMs,
+            MaxPositionMs = session.MaxObservedPosMs,
+            SeekBackCount = session.SeekBackCount,
+            HasSyncedLyrics = session.HasSyncedLyrics,
+            LastLyricMs = session.LastLyricMs,
+            TotalLyricLines = session.TotalLyricLines,
+            HeardLyricLines = heardLines,
+            EndReason = reason,
+            StartedUtc = session.StartedUtc,
+            EndedUtc = nowUtc,
+            TimeBucket = session.TimeBucket,
+            IsWeekend = session.IsWeekend
+        };
+
+        var eval = CompletionScorer.Evaluate(ev);
+        _listeningDb.RecordEvent(ev, eval);
+
+        // Co-occurrence graph edge when transitioning within a 30-min listening session without early skips
+        if (_lastSessionTrack != null &&
+            !_lastSessionWasEarlySkip &&
+            !eval.IsEarlySkip &&
+            (ev.StartedUtc - _lastSessionTrackEndedUtc) <= TimeSpan.FromMinutes(30) &&
+            (eval.CountsAsCompleted || eval.EffectiveCompletion >= 0.45))
+        {
+            double edgeWeight = eval.CountsAsCompleted ? 1.0 : 0.5;
+            _listeningDb.RecordSessionTransition(_lastSessionTrack, session.Track, edgeWeight, nowUtc);
+        }
+
+        _lastSessionTrack = session.Track;
+        _lastSessionTrackEndedUtc = nowUtc;
+        _lastSessionWasEarlySkip = eval.IsEarlySkip;
+        InvalidateMixCache();
+    }
+
+    private void InvalidateMixCache()
+    {
+        lock (_mixCacheLock)
+        {
+            _cachedMixes = null;
+        }
+    }
+
+    private RecommendationContext BuildRecommendationContext()
+    {
+        var activeFolderIds = GetEffectiveWatchedFolders()
+            .Select(f => f.Id)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var indexed = _indexDb.GetAllTracksWithFolderId()
+            .Where(x => activeFolderIds.Contains(x.FolderId))
+            .ToList();
+
+        var playlistMap = new Dictionary<string, IReadOnlyList<TrackRef>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pl in _playlistStore.GetPlaylists())
+        {
+            var items = _playlistStore.GetTracks(pl.Name, _indexDb.GetByPath);
+            playlistMap[pl.Name] = items.Select(i => i.Track).ToList();
+        }
+
+        return new RecommendationContext
+        {
+            IndexedTracks = indexed,
+            PlaylistTracks = playlistMap,
+            TrackStats = _listeningDb.GetAllTrackStats(),
+            TrackEdges = _listeningDb.GetTrackCoOccurrences(),
+            ArtistEdges = _listeningDb.GetArtistCoOccurrences(),
+            SonicFeatures = _indexDb.GetAllSonicFeatures(),
+            TotalPlayEvents = _listeningDb.GetTotalEventCount(),
+            IsSonicAnalysisRunning = _sonicAnalyzer.IsRunning
+        };
+    }
+
+    private MixesHubSnapshot BuildMixesHubSnapshot(bool forceRefresh)
+    {
+        DateTime localNow = DateTime.Now;
+        string dateKey = localNow.ToString("yyyy-MM-dd");
+        TimeBucket bucket = TimeBucketHelper.FromLocalTime(localNow);
+
+        lock (_mixCacheLock)
+        {
+            if (forceRefresh)
+            {
+                _mixRefreshSalt++;
+                _cachedMixes = null;
+            }
+
+            if (_cachedMixes != null &&
+                string.Equals(_cachedMixDateKey, dateKey, StringComparison.Ordinal) &&
+                _cachedMixBucket == bucket)
+            {
+                return _cachedMixes;
+            }
+        }
+
+        var ctx = BuildRecommendationContext();
+        int salt;
+        lock (_mixCacheLock) salt = _mixRefreshSalt;
+
+        var snap = RecommendationEngine.GenerateMixesHub(ctx, localNow, salt);
+        lock (_mixCacheLock)
+        {
+            _cachedMixes = snap;
+            _cachedMixDateKey = dateKey;
+            _cachedMixBucket = bucket;
+        }
+        return snap;
+    }
+
+    private TasteInsights BuildTasteInsightsSnapshot()
+    {
+        var hub = BuildMixesHubSnapshot(forceRefresh: false);
+        return hub.Insights with
+        {
+            TotalPlayEvents = _listeningDb.GetTotalEventCount(),
+            AnalyzedTrackCount = _indexDb.GetSonicAnalyzedCount(),
+            IsSonicAnalysisRunning = _sonicAnalyzer.IsRunning
+        };
+    }
+
+    private async Task<QueueStateSnapshot> StartRadioAsync(RadioSeedRequest req)
+    {
+        var ctx = BuildRecommendationContext();
+        int salt = Interlocked.Increment(ref _radioSeedCounter);
+        var tracks = RecommendationEngine.GenerateRadio(ctx, req, salt);
+        if (tracks.Count > 0)
+        {
+            string label = string.IsNullOrWhiteSpace(req.SeedLabel) ? "Radio" : $"Radio: {req.SeedLabel}";
+            var active = req.PlayImmediately
+                ? _queue.PlayNow(tracks, label, "Radio", 0)
+                : _queue.Append(tracks, label, "Radio");
+
+            ScheduleQueueSave();
+            BroadcastEvent?.Invoke(IpcEvents.QueueChanged, _queue.GetSnapshot());
+            if (req.PlayImmediately && active != null)
+                await PlayEntryAsync(active);
+        }
+        return _queue.GetSnapshot();
+    }
+
+    private async Task<bool> TryAppendAutoRadioAndAdvanceAsync()
+    {
+        try
+        {
+            var snapshot = _queue.GetSnapshot();
+            if (snapshot.Entries.Count == 0) return false;
+
+            var tail = snapshot.Entries[^1].Track;
+            var recentExcludes = _listeningDb.GetRecentPlayedUris(40)
+                .Concat(snapshot.Entries.Select(e => e.Track.TrackUri))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var ctx = BuildRecommendationContext();
+            int salt = Interlocked.Increment(ref _radioSeedCounter);
+            var continuation = RecommendationEngine.GenerateRadio(ctx, new RadioSeedRequest
+            {
+                SeedKind = "AutoRadio",
+                SeedLabel = tail.DisplayTitle,
+                SeedTrackUris = new[] { tail.TrackUri },
+                ExcludeTrackUris = recentExcludes,
+                Count = 10,
+                PlayImmediately = false
+            }, salt);
+
+            if (continuation.Count == 0) return false;
+
+            _queue.Append(continuation, "Auto-Radio", "Radio");
+            var next = _queue.MoveNext(isAutoAdvance: true);
+            if (next != null)
+            {
+                await PlayEntryAsync(next);
+                return true;
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Debug("DaemonHost", $"Auto-Radio fallback skipped: {ex.Message}");
+        }
+        return false;
+    }
+
     private CacheStatsInfo GetCacheStatsInternal()
     {
         var (cnt, bytes) = _coverExtractor.GetCacheStats();
@@ -935,6 +1368,8 @@ public sealed class DaemonHost : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        FlushListeningSession(PlaybackEndReason.Stopped);
+        _sonicAnalyzer.Dispose();
         _queueSaveTimer.Dispose();
         _queuePersistence.Save(_queue.GetSnapshot(), _audio.PositionMs);
         _watcher.Dispose();
