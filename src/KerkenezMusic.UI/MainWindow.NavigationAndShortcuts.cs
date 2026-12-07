@@ -19,7 +19,7 @@ namespace KerkenezMusic.UI;
 
 public partial class MainWindow
 {
-    private enum MiddleViewKind { TrackList, Albums, Artists, Settings }
+    private enum MiddleViewKind { TrackList, MixesHub, Albums, Artists, Settings }
 
     private static readonly CubicEase ExpandEase = new() { EasingMode = EasingMode.EaseOut };
 
@@ -28,6 +28,7 @@ public partial class MainWindow
     private readonly QueuePanelControl _queuePanel = new();
     private readonly TrackListView _trackListView = new();
     private readonly LibraryBrowseView _browseView = new();
+    private readonly MixesOverviewView _mixesHubView = new();
 
     private ExpandedNowPlayingView? _expandedView;
     private Control? _settingsView;
@@ -37,6 +38,8 @@ public partial class MainWindow
     private MiddleViewKind _activeViewKind = MiddleViewKind.TrackList;
     private WatchedFolder? _activeFolder;
     private PlaylistSummary? _activePlaylist;
+    private GeneratedMix? _activeMix;
+    private IReadOnlyList<GeneratedMix> _loadedMixes = Array.Empty<GeneratedMix>();
     private IReadOnlyList<TrackRef> _loadedViewTracks = Array.Empty<TrackRef>();
     private IReadOnlyList<int> _loadedViewPositions = Array.Empty<int>();
     private bool _chromeInitialized;
@@ -50,6 +53,7 @@ public partial class MainWindow
         _bottomBar.UpdateQueueVisibleState(_isQueueVisible);
         _trackListView.SetThumbnailCache(_thumbCache);
         _browseView.SetThumbnailCache(_thumbCache);
+        _mixesHubView.SetThumbnailCache(_thumbCache);
         _queuePanel.SetThumbnailCache(_thumbCache);
 
         TopBarHost.Content = _topBar;
@@ -66,9 +70,28 @@ public partial class MainWindow
         // Sidebar navigation
         Sidebar.FolderSelected += async f => await OpenFolderViewAsync(f);
         Sidebar.PlaylistSelected += async p => await OpenPlaylistViewAsync(p);
+        Sidebar.MixesOverviewSelected += async () => await OpenMixesHubAsync();
+        Sidebar.MixSelected += async m => await OpenMixViewAsync(m);
+        Sidebar.MixPlayRequested += async m => await EnqueueCustomSourceAsync(m.Tracks, QueueInsertMode.PlayNow, 0, m.Title, "Mix");
+        Sidebar.MixMixShuffleRequested += async m => await EnqueueCustomSourceAsync(m.Tracks, QueueInsertMode.MixAndShuffle, 0, m.Title, "Mix");
+        Sidebar.MixSaveAsPlaylistRequested += async m => await SaveMixAsPlaylistInteractiveAsync(m);
+        Sidebar.MixesRefreshRequested += async () => await RefreshMixesAsync(forceRefresh: true);
         Sidebar.AlbumsSelected += async () => await OpenCatalogBrowseViewAsync(CatalogBrowseKind.Albums);
         Sidebar.ArtistsSelected += async () => await OpenCatalogBrowseViewAsync(CatalogBrowseKind.Artists);
         Sidebar.SettingsSelected += () => OpenSettingsView();
+
+        // Mixes Hub
+        _mixesHubView.MixSelected += async m =>
+        {
+            Sidebar.SetActiveKey($"mix:{m.Id}");
+            await OpenMixViewAsync(m);
+        };
+        _mixesHubView.MixEnqueueRequested += async (m, mode) =>
+            await EnqueueCustomSourceAsync(m.Tracks, mode, 0, m.Title, "Mix");
+        _mixesHubView.MixSaveAsPlaylistRequested += async m => await SaveMixAsPlaylistInteractiveAsync(m);
+        _mixesHubView.RefreshRequested += async () => await RefreshMixesAsync(forceRefresh: true);
+        _mixesHubView.ArtistRadioRequested += async artistName =>
+            await StartRadioInteractiveAsync(Array.Empty<string>(), artistName, "Artist");
 
         // LibraryBrowseView (Albums & Artists grid + multi-filtering)
         _browseView.QueryCatalogRequested += async req =>
@@ -82,6 +105,8 @@ public partial class MainWindow
         };
         _browseView.EnqueueTracksRequested += async (tracks, mode, label, kind) =>
             await EnqueueCustomSourceAsync(tracks, mode, 0, label, kind);
+        _browseView.StartRadioRequested += async (tracks, label, kind) =>
+            await StartRadioInteractiveAsync(tracks.Select(t => t.TrackUri).ToList(), label, kind);
         _browseView.AddToExistingPlaylistRequested += async (name, tracks) =>
             await _ipc.SendAsync<List<PlaylistSummary>>(IpcCommands.AddToPlaylist, new AddToPlaylistRequest(name, tracks));
         _browseView.AddToNewPlaylistRequested += async tracks => await CreateNewPlaylistInteractiveAsync(tracks);
@@ -109,6 +134,11 @@ public partial class MainWindow
             await EnqueueCurrentViewAsync(QueueInsertMode.PlayNow, -1);
         };
         _topBar.MixIntoQueueClicked += async () => await EnqueueCurrentViewAsync(QueueInsertMode.MixAndShuffle, 0);
+        _topBar.SaveMixPlaylistClicked += async () =>
+        {
+            if (_activeMix != null)
+                await SaveMixAsPlaylistInteractiveAsync(_activeMix);
+        };
         _topBar.SelPlayNextClicked += async () => await EnqueueSelectionAsync(QueueInsertMode.PlayNext);
         _topBar.SelAppendClicked += async () => await EnqueueSelectionAsync(QueueInsertMode.Append);
         _topBar.SelAddToPlaylistClicked += async () =>
@@ -133,6 +163,14 @@ public partial class MainWindow
         _trackListView.PlayNextRequested += async tracks => await EnqueueTracksAsync(tracks, QueueInsertMode.PlayNext, 0);
         _trackListView.AppendRequested += async tracks => await EnqueueTracksAsync(tracks, QueueInsertMode.Append, 0);
         _trackListView.MixAndShuffleRequested += async tracks => await EnqueueTracksAsync(tracks, QueueInsertMode.MixAndShuffle, 0);
+        _trackListView.StartRadioRequested += async tracks =>
+        {
+            if (tracks.Count > 0)
+            {
+                string label = tracks.Count == 1 ? tracks[0].DisplayTitle : $"{tracks.Count} Tracks";
+                await StartRadioInteractiveAsync(tracks.Select(t => t.TrackUri).ToList(), label, tracks.Count == 1 ? "Track" : "Selection");
+            }
+        };
         _trackListView.AddToExistingPlaylistRequested += async (name, tracks) =>
             await _ipc.SendAsync<List<PlaylistSummary>>(IpcCommands.AddToPlaylist, new AddToPlaylistRequest(name, tracks));
         _trackListView.AddToNewPlaylistRequested += async tracks => await CreateNewPlaylistInteractiveAsync(tracks);
@@ -203,6 +241,9 @@ public partial class MainWindow
         _queuePanel.RemoveEntriesRequested += async ids => await _ipc.SendAsync<QueueStateSnapshot>(IpcCommands.RemoveQueueEntries, ids);
         _queuePanel.ShuffleRemainingRequested += async () => await _ipc.SendAsync<QueueStateSnapshot>(IpcCommands.ShuffleRemaining);
         _queuePanel.ClearUpcomingRequested += async () => await _ipc.SendAsync<QueueStateSnapshot>(IpcCommands.ClearUpcoming);
+        _queuePanel.AutoRadioToggled += async enabled => await _ipc.SendAsync<bool>(IpcCommands.SetAutoRadio, enabled);
+        _queuePanel.StartRadioRequested += async tr =>
+            await StartRadioInteractiveAsync(new[] { tr.TrackUri }, tr.DisplayTitle, "Track");
         _queuePanel.SaveQueueAsPlaylistRequested += async () =>
         {
             var dlg = new TextInputDialog(Lang.T(StringKeys.QueueSaveAsPlaylist), Lang.T(StringKeys.PromptPlaylistNameLabel), "Queue Mix") { Owner = this };
@@ -218,6 +259,8 @@ public partial class MainWindow
         _browseView.SetAvailableSources(_folders, _playlists);
         _bottomBar.UpdateState(_playback);
         _queuePanel.UpdateQueue(_queue);
+        _queuePanel.UpdateAutoRadioState(_settings.AutoRadioOnQueueEnd);
+        _ = RefreshMixesAsync(forceRefresh: false);
 
         if (_folders.Count > 0)
         {
@@ -277,6 +320,7 @@ public partial class MainWindow
                 break;
 
             case IpcEvents.SettingsUpdated:
+                _queuePanel.UpdateAutoRadioState(_settings.AutoRadioOnQueueEnd);
                 if (_settingsView is SettingsView sv && _activeViewKind == MiddleViewKind.Settings)
                 {
                     _ = sv.RefreshFromDaemonAsync();
@@ -296,6 +340,7 @@ public partial class MainWindow
         _activeViewKind = MiddleViewKind.TrackList;
         _activeFolder = folder;
         _activePlaylist = null;
+        _activeMix = null;
         TopBarBorder.Visibility = Visibility.Visible;
         MiddleWorkspaceBorder.Visibility = Visibility.Visible;
         MiddleContentHost.Visibility = Visibility.Visible;
@@ -314,6 +359,7 @@ public partial class MainWindow
         _activeViewKind = MiddleViewKind.TrackList;
         _activeFolder = null;
         _activePlaylist = playlist;
+        _activeMix = null;
         TopBarBorder.Visibility = Visibility.Visible;
         MiddleWorkspaceBorder.Visibility = Visibility.Visible;
         MiddleContentHost.Visibility = Visibility.Visible;
@@ -344,6 +390,7 @@ public partial class MainWindow
         _activeViewKind = kind == CatalogBrowseKind.Artists ? MiddleViewKind.Artists : MiddleViewKind.Albums;
         _activeFolder = null;
         _activePlaylist = null;
+        _activeMix = null;
         Sidebar.SetActiveKey(kind == CatalogBrowseKind.Artists ? "artists" : "albums");
         TopBarBorder.Visibility = Visibility.Collapsed;
         MiddleWorkspaceBorder.Visibility = Visibility.Visible;
@@ -354,14 +401,110 @@ public partial class MainWindow
         await _browseView.OpenModeAsync(kind);
     }
 
+    public async Task OpenMixesHubAsync()
+    {
+        CollapseExpandedIfOpen();
+        _activeViewKind = MiddleViewKind.MixesHub;
+        _activeFolder = null;
+        _activePlaylist = null;
+        _activeMix = null;
+        Sidebar.SetActiveKey("mixes");
+        TopBarBorder.Visibility = Visibility.Collapsed;
+        MiddleWorkspaceBorder.Visibility = Visibility.Visible;
+        MiddleContentHost.Visibility = Visibility.Visible;
+        MiddleContentHost.Content = _mixesHubView;
+
+        await RefreshMixesAsync(forceRefresh: false);
+    }
+
+    public Task OpenMixViewAsync(GeneratedMix mix)
+    {
+        CollapseExpandedIfOpen();
+        _activeViewKind = MiddleViewKind.TrackList;
+        _activeFolder = null;
+        _activePlaylist = null;
+        _activeMix = mix;
+        Sidebar.SetActiveKey($"mix:{mix.Id}");
+        TopBarBorder.Visibility = Visibility.Visible;
+        MiddleWorkspaceBorder.Visibility = Visibility.Visible;
+        MiddleContentHost.Visibility = Visibility.Visible;
+        MiddleContentHost.Content = _trackListView;
+
+        _loadedViewTracks = mix.Tracks;
+        _loadedViewPositions = Enumerable.Range(0, mix.Tracks.Count).ToArray();
+        string countText = string.Format(Lang.T(StringKeys.BrowseTracksCount), mix.Tracks.Count);
+        _topBar.SetHeader(MixesOverviewView.FormatMixDisplayTitle(mix), $"{countText} · {mix.Subtitle}", showQuickActions: true, showSaveMixButton: true);
+        ApplyFilterAndSortToCurrentTracks();
+        return Task.CompletedTask;
+    }
+
+    private async Task RefreshMixesAsync(bool forceRefresh)
+    {
+        try
+        {
+            var hub = await _ipc.SendAsync<MixesHubSnapshot>(IpcCommands.GetMixesHub, forceRefresh);
+            if (hub == null) return;
+
+            var localizedMixes = hub.Mixes
+                .Select(m => m with { Title = MixesOverviewView.FormatMixDisplayTitle(m) })
+                .ToList();
+            var localizedHub = hub with { Mixes = localizedMixes };
+
+            _loadedMixes = localizedMixes;
+            Sidebar.SetMixes(localizedMixes);
+            _mixesHubView.UpdateSnapshot(localizedHub);
+
+            if (_activeMix != null)
+            {
+                var updated = localizedMixes.FirstOrDefault(m => string.Equals(m.Id, _activeMix.Id, StringComparison.OrdinalIgnoreCase));
+                if (updated != null)
+                    _activeMix = updated;
+            }
+        }
+        catch { }
+    }
+
+    partial void OnMixesChangedEvent()
+    {
+        if (_chromeInitialized)
+            _ = RefreshMixesAsync(forceRefresh: false);
+    }
+
     partial void OnLibraryListsRefreshed()
     {
         if (!_chromeInitialized) return;
         _trackListView.SetAvailablePlaylists(_playlists);
         _browseView.SetAvailableSources(_folders, _playlists);
+        _ = RefreshMixesAsync(forceRefresh: false);
         if (_activeViewKind is MiddleViewKind.Albums or MiddleViewKind.Artists)
         {
             _ = _browseView.RefreshAsync();
+        }
+    }
+
+    private async Task StartRadioInteractiveAsync(IReadOnlyList<string> seedTrackUris, string seedLabel, string seedKind)
+    {
+        await _ipc.SendAsync<QueueStateSnapshot>(IpcCommands.StartRadio, new RadioSeedRequest
+        {
+            SeedKind = seedKind,
+            SeedLabel = seedLabel,
+            SeedTrackUris = seedTrackUris,
+            Count = 25,
+            PlayImmediately = true
+        });
+    }
+
+    private async Task SaveMixAsPlaylistInteractiveAsync(GeneratedMix mix)
+    {
+        if (mix.Tracks.Count == 0) return;
+        var dlg = new TextInputDialog(
+            Lang.T(StringKeys.MixesSaveAsPlaylist),
+            Lang.T(StringKeys.PromptPlaylistNameLabel),
+            MixesOverviewView.FormatMixDisplayTitle(mix)) { Owner = this };
+        if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.ResponseText))
+        {
+            await _ipc.SendAsync<PlaylistSummary>(IpcCommands.CreatePlaylist, new CreatePlaylistRequest(dlg.ResponseText));
+            await _ipc.SendAsync<List<PlaylistSummary>>(IpcCommands.AddToPlaylist, new AddToPlaylistRequest(dlg.ResponseText, mix.Tracks));
         }
     }
 
@@ -502,6 +645,7 @@ public partial class MainWindow
         {
             if (_activeFolder != null) await OpenFolderViewAsync(_activeFolder);
             else if (_activePlaylist != null) await OpenPlaylistViewAsync(_activePlaylist);
+            else if (_activeMix != null) await OpenMixViewAsync(_activeMix);
             return;
         }
 
@@ -524,18 +668,19 @@ public partial class MainWindow
                 x.Track.Album.Contains(q, StringComparison.OrdinalIgnoreCase));
         }
 
-        // Preserve custom playlist manual order when no search filter and default sort
-        bool isPlaylistManualOrder = _activePlaylist != null && string.IsNullOrWhiteSpace(q) &&
-                                     _topBar.SelectedSortField == TrackSortField.TrackNumber && !_topBar.SortDescending;
+        // Preserve custom playlist or curated mix manual order when no search filter and default sort
+        bool isManualOrder = (_activePlaylist != null || _activeMix != null) && string.IsNullOrWhiteSpace(q) &&
+                             _topBar.SelectedSortField == TrackSortField.TrackNumber && !_topBar.SortDescending;
 
-        var sortedPairs = isPlaylistManualOrder
+        var sortedPairs = isManualOrder
             ? pairs.ToList()
             : SortPairs(pairs).ToList();
 
         _trackListView.SetTracks(
             sortedPairs.Select(x => x.Track).ToList(),
             _activePlaylist != null,
-            sortedPairs.Select(x => x.Pos).ToList());
+            sortedPairs.Select(x => x.Pos).ToList(),
+            allowSaveFolderAsPlaylist: _activeFolder != null);
     }
 
     private IReadOnlyList<TrackRef> SortTracks(IEnumerable<TrackRef> tracks)
@@ -573,8 +718,12 @@ public partial class MainWindow
         if (tracks.Count == 0) return;
         string label = _activeFolder != null ? $"Folder: {_activeFolder.Name}"
             : _activePlaylist != null ? $"Playlist: {_activePlaylist.Name}"
+            : _activeMix != null ? MixesOverviewView.FormatMixDisplayTitle(_activeMix)
             : "Library";
-        string kind = _activeFolder != null ? "Folder" : _activePlaylist != null ? "Playlist" : "Single";
+        string kind = _activeFolder != null ? "Folder"
+            : _activePlaylist != null ? "Playlist"
+            : _activeMix != null ? "Mix"
+            : "Single";
 
         await _ipc.SendAsync<QueueStateSnapshot>(IpcCommands.Enqueue, new EnqueueRequest
         {
@@ -714,6 +863,16 @@ public partial class MainWindow
         _queuePanel.ApplyLocalization();
         _trackListView.ApplyLocalization();
         _browseView.ApplyLocalization();
+        _mixesHubView.ApplyLocalization();
+        if (_loadedMixes.Count > 0)
+        {
+            _loadedMixes = _loadedMixes
+                .Select(m => m with { Title = MixesOverviewView.FormatMixDisplayTitle(m) })
+                .ToList();
+            Sidebar.SetMixes(_loadedMixes);
+            if (_activeMix != null)
+                _activeMix = _loadedMixes.FirstOrDefault(m => string.Equals(m.Id, _activeMix.Id, StringComparison.OrdinalIgnoreCase)) ?? _activeMix;
+        }
         _expandedView?.ApplyLocalization();
         (_settingsView as ILocalizableView)?.ApplyLocalization();
     }

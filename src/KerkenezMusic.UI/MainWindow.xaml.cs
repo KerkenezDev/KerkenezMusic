@@ -148,6 +148,7 @@ public partial class MainWindow : Window
     partial void OnStateHydrated(FullStateHydration h);
     partial void OnIpcEventDispatched(string eventName, JsonElement? payload);
     partial void OnLibraryListsRefreshed();
+    partial void OnMixesChangedEvent();
 
     private void OnIpcEvent(string eventName, JsonElement? payload)
     {
@@ -186,6 +187,10 @@ public partial class MainWindow : Window
 
             case IpcEvents.LibraryChanged:
                 _ = RefreshLibraryListsAsync();
+                break;
+
+            case IpcEvents.MixesChanged:
+                OnMixesChangedEvent();
                 break;
         }
 

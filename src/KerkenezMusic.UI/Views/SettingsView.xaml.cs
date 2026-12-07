@@ -107,6 +107,12 @@ public partial class SettingsView : UserControl, ILocalizableView
         LblCacheTitle.Text = Lang.T(StringKeys.SettingsCacheStats);
         BtnRebuildIndex.Content = Lang.T(StringKeys.SettingsRebuildIndex);
         BtnClearThumbs.Content = Lang.T(StringKeys.SettingsClearThumbCache);
+        LblSecRecommendations.Text = Lang.T(StringKeys.SettingsSecRecommendations);
+        ChkEnableTelemetry.Content = Lang.T(StringKeys.SettingsEnableTelemetry);
+        ChkEnableSonicAnalysis.Content = Lang.T(StringKeys.SettingsEnableSonicAnalysis);
+        ChkAutoRadioEnd.Content = Lang.T(StringKeys.SettingsAutoRadioEnd);
+        BtnReanalyzeSonic.Content = Lang.T(StringKeys.SettingsReanalyzeSonic);
+        BtnClearHistory.Content = Lang.T(StringKeys.SettingsClearHistory);
 
         SecTrayTitle.Text = Lang.T(StringKeys.SettingsSecTrayDaemon);
         ChkKeepPlayingTray.Content = Lang.T(StringKeys.SettingsKeepPlayingInTray);
@@ -199,6 +205,16 @@ public partial class SettingsView : UserControl, ILocalizableView
                 double dbMb = stats.MetadataDbBytes / (1024.0 * 1024.0);
                 double thMb = stats.ThumbCacheBytes / (1024.0 * 1024.0);
                 TxtCacheStats.Text = $"{stats.IndexedTrackCount} tracks indexed ({dbMb:0.00} MB) • {stats.ThumbFileCount} cached covers ({thMb:0.00} MB)";
+            }
+
+            ChkEnableTelemetry.IsChecked = settings.EnableListeningTelemetry;
+            ChkEnableSonicAnalysis.IsChecked = settings.EnableSonicAnalysis;
+            ChkAutoRadioEnd.IsChecked = settings.AutoRadioOnQueueEnd;
+            var telStats = await _ipc.SendAsync<TasteInsights>(IpcCommands.GetTelemetryStats);
+            if (telStats != null)
+            {
+                string runningSuffix = telStats.IsSonicAnalysisRunning ? " (analyzing...)" : "";
+                TxtTelemetryStats.Text = $"{telStats.TotalPlayEvents} events • {telStats.LearnedTrackCount} tracks learned • {telStats.AnalyzedTrackCount}/{telStats.TotalLibraryTrackCount} sonic-indexed{runningSuffix}";
             }
 
             ChkKeepPlayingTray.IsChecked = settings.KeepPlayingInTray;
@@ -306,6 +322,7 @@ public partial class SettingsView : UserControl, ILocalizableView
         catch (Exception ex) { SetStatus(ex.Message, isError: true); }
     }
 
+
     private async void BtnClearRootFolder_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -317,6 +334,7 @@ public partial class SettingsView : UserControl, ILocalizableView
         catch (Exception ex) { SetStatus(ex.Message, isError: true); }
     }
 
+
     private async void BtnSettingsAddFolder_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -326,6 +344,7 @@ public partial class SettingsView : UserControl, ILocalizableView
         }
         catch (Exception ex) { SetStatus(ex.Message, isError: true); }
     }
+
 
     private async void FolderRecursive_Click(object sender, RoutedEventArgs e)
     {
@@ -340,6 +359,7 @@ public partial class SettingsView : UserControl, ILocalizableView
         catch (Exception ex) { SetStatus(ex.Message, isError: true); }
     }
 
+
     private async void FolderRemove_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -352,6 +372,7 @@ public partial class SettingsView : UserControl, ILocalizableView
         }
         catch (Exception ex) { SetStatus(ex.Message, isError: true); }
     }
+
 
     private void BtnOpenPlaylistsFolder_Click(object sender, RoutedEventArgs e)
     {
@@ -371,6 +392,7 @@ public partial class SettingsView : UserControl, ILocalizableView
         catch (Exception ex) { SetStatus(ex.Message, isError: true); }
     }
 
+
     private async void BtnClearThumbs_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -383,6 +405,7 @@ public partial class SettingsView : UserControl, ILocalizableView
         catch (Exception ex) { SetStatus(ex.Message, isError: true); }
     }
 
+
     private async void BtnRestartDaemon_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -394,6 +417,7 @@ public partial class SettingsView : UserControl, ILocalizableView
         }
         catch (Exception ex) { SetStatus(ex.Message, isError: true); }
     }
+
 
     private async void BtnStopDaemon_Click(object sender, RoutedEventArgs e)
     {
@@ -425,6 +449,37 @@ public partial class SettingsView : UserControl, ILocalizableView
         catch (Exception ex) { SetStatus(ex.Message, isError: true); }
     }
 
+
+    private async void BtnReanalyzeSonic_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await _ipc.SendAsync<bool>(IpcCommands.ReanalyzeSonicFeatures);
+            await RefreshFromDaemonAsync();
+            SetStatus("Sonic re-analysis queued in background.");
+        }
+        catch (Exception ex) { SetStatus(ex.Message, isError: true); }
+    }
+
+    private async void BtnClearHistory_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (MessageBox.Show(
+                _mainWindow,
+                Lang.T(StringKeys.SettingsClearHistoryConfirm),
+                Lang.T(StringKeys.SettingsClearHistory),
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return;
+
+            await _ipc.SendAsync<bool>(IpcCommands.ClearListeningHistory);
+            await RefreshFromDaemonAsync();
+            SetStatus("Listening history cleared.");
+        }
+        catch (Exception ex) { SetStatus(ex.Message, isError: true); }
+    }
+
     private async void BtnSaveSettings_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -451,6 +506,9 @@ public partial class SettingsView : UserControl, ILocalizableView
 
             s.DefaultLibraryRootFolder = TxtDefaultRootFolder.Text.Trim();
             s.AutoWatchFolders = ChkAutoWatch.IsChecked == true;
+            s.EnableListeningTelemetry = ChkEnableTelemetry.IsChecked == true;
+            s.EnableSonicAnalysis = ChkEnableSonicAnalysis.IsChecked == true;
+            s.AutoRadioOnQueueEnd = ChkAutoRadioEnd.IsChecked == true;
 
             s.KeepPlayingInTray = ChkKeepPlayingTray.IsChecked == true;
             s.StartDaemonWithWindows = ChkStartWithWindows.IsChecked == true;

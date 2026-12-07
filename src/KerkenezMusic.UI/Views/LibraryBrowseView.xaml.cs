@@ -89,6 +89,7 @@ public partial class LibraryBrowseView : UserControl, ILocalizableView
     public event Action<IReadOnlyList<TrackRef>, int, string, string>? PlayTracksRequested;
     public event Action<IReadOnlyList<TrackRef>, string, string>? ShuffleTracksRequested;
     public event Action<IReadOnlyList<TrackRef>, QueueInsertMode, string, string>? EnqueueTracksRequested;
+    public event Action<IReadOnlyList<TrackRef>, string, string>? StartRadioRequested;
     public event Action<string, IReadOnlyList<TrackRef>>? AddToExistingPlaylistRequested;
     public event Action<IReadOnlyList<TrackRef>>? AddToNewPlaylistRequested;
 
@@ -144,6 +145,14 @@ public partial class LibraryBrowseView : UserControl, ILocalizableView
         {
             if (_detailCard != null)
                 EnqueueTracksRequested?.Invoke(tracks, QueueInsertMode.MixAndShuffle, GetDetailSourceLabel(_detailCard), GetDetailSourceKind());
+        };
+        DetailTrackList.StartRadioRequested += tracks =>
+        {
+            if (tracks.Count > 0)
+            {
+                string label = tracks.Count == 1 ? tracks[0].DisplayTitle : (_detailCard?.Title ?? "Mix");
+                StartRadioRequested?.Invoke(tracks, label, tracks.Count == 1 ? "Track" : GetDetailSourceKind());
+            }
         };
         DetailTrackList.AddToExistingPlaylistRequested += (name, tracks) => AddToExistingPlaylistRequested?.Invoke(name, tracks);
         DetailTrackList.AddToNewPlaylistRequested += tracks => AddToNewPlaylistRequested?.Invoke(tracks);
@@ -282,6 +291,7 @@ public partial class LibraryBrowseView : UserControl, ILocalizableView
         BtnDetailPlayAll.Content = Lang.T(StringKeys.TopPlayAll);
         BtnDetailShuffle.Content = Lang.T(StringKeys.TopShuffle);
         BtnDetailMix.Content = Lang.T(StringKeys.TopMixIntoQueue);
+        BtnDetailStartRadio.Content = Lang.T(StringKeys.CtxStartRadio);
         LblBackToGrid.Text = Lang.T(isAlbums ? StringKeys.BrowseBackToAlbums : StringKeys.BrowseBackToArtists);
 
         PopulateSortOptions();
@@ -842,6 +852,7 @@ public partial class LibraryBrowseView : UserControl, ILocalizableView
         menu.Items.Add(MakeMenuItem(Lang.T(StringKeys.CtxPlayNext), () => EnqueueTracksRequested?.Invoke(card.Tracks, QueueInsertMode.PlayNext, label, kind)));
         menu.Items.Add(MakeMenuItem(Lang.T(StringKeys.CtxAppendToQueue), () => EnqueueTracksRequested?.Invoke(card.Tracks, QueueInsertMode.Append, label, kind)));
         menu.Items.Add(MakeMenuItem(Lang.T(StringKeys.CtxMixAndShuffle), () => EnqueueTracksRequested?.Invoke(card.Tracks, QueueInsertMode.MixAndShuffle, label, kind)));
+        menu.Items.Add(MakeMenuItem(Lang.T(StringKeys.CtxStartRadio), () => StartRadioRequested?.Invoke(card.Tracks, card.Title, kind)));
         menu.Items.Add(new Separator());
 
         var addMenu = new MenuItem { Header = Lang.T(StringKeys.CtxAddToPlaylist) };
@@ -881,5 +892,11 @@ public partial class LibraryBrowseView : UserControl, ILocalizableView
     {
         if (_detailCard != null && _detailCard.Tracks.Count > 0)
             EnqueueTracksRequested?.Invoke(_detailCard.Tracks, QueueInsertMode.MixAndShuffle, GetDetailSourceLabel(_detailCard), GetDetailSourceKind());
+    }
+
+    private void BtnDetailStartRadio_Click(object sender, RoutedEventArgs e)
+    {
+        if (_detailCard != null && _detailCard.Tracks.Count > 0)
+            StartRadioRequested?.Invoke(_detailCard.Tracks, _detailCard.Title, GetDetailSourceKind());
     }
 }

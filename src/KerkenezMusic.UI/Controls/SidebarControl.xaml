@@ -192,7 +192,75 @@
                     </Button>
                 </StackPanel>
 
-                <!-- 3. Albums & Artists Library Views -->
+                <!-- 3. Algorithmic Mixes Section (Split header: click row = Mixes Hub, click chevron = expand/collapse mixes) -->
+                <Grid Margin="0,2,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="BtnMixesHeader"
+                            Grid.Column="0"
+                            Style="{StaticResource SidebarNavRowStyle}"
+                            Click="BtnMixesHeader_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="4" />
+                                <ColumnDefinition Width="22" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border x:Name="IndMixes" Grid.Column="0" Width="3" Height="16" CornerRadius="1.5" Background="Transparent" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                            <TextBlock x:Name="IconMixes" Grid.Column="1" Text="&#xE734;" FontSize="14.5" VerticalAlignment="Center" HorizontalAlignment="Left" Foreground="{StaticResource AccentBrush}" Margin="4,0,0,0" />
+                            <TextBlock x:Name="LblMixes" Grid.Column="2" Text="Mixes" Margin="6,0,0,0" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" />
+                        </Grid>
+                    </Button>
+                    <Button x:Name="BtnMixesChevron"
+                            Grid.Column="1"
+                            Style="{StaticResource GhostIconButtonStyle}"
+                            Width="24"
+                            Height="30"
+                            Margin="0,0,2,0"
+                            Click="BtnMixesChevron_Click">
+                        <TextBlock x:Name="ChevronMixes" Text="&#xE70D;" FontSize="10" VerticalAlignment="Center" Foreground="{StaticResource TextMutedBrush}" />
+                    </Button>
+                </Grid>
+
+                <StackPanel x:Name="PanelMixesList" Margin="0,2,0,8">
+                    <ItemsControl x:Name="MixesItemsControl">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Tag="{Binding}"
+                                        Style="{StaticResource SidebarSubItemStyle}"
+                                        Background="{Binding RowBg}"
+                                        Click="MixItem_Click"
+                                        ToolTip="{Binding Subtitle}">
+                                    <Button.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Play Now" Tag="{Binding}" Click="MixCtxPlay_Click" />
+                                            <MenuItem Header="Mix &amp; Shuffle Into Queue" Tag="{Binding}" Click="MixCtxMixShuffle_Click" />
+                                            <MenuItem Header="Save Mix as Playlist..." Tag="{Binding}" Click="MixCtxSavePlaylist_Click" />
+                                            <Separator />
+                                            <MenuItem Header="Refresh Mixes" Click="MixCtxRefresh_Click" />
+                                        </ContextMenu>
+                                    </Button.ContextMenu>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="4" />
+                                            <ColumnDefinition Width="20" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Width="3" Height="16" CornerRadius="1.5" Background="{Binding IndicatorBrush}" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                                        <TextBlock Grid.Column="1" Text="{Binding IconGlyph}" FontFamily="{Binding IconFont, RelativeSource={RelativeSource AncestorType=UserControl}}" FontSize="12.5" VerticalAlignment="Center" Foreground="{Binding AccentBrush}" Margin="4,0,0,0" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Title}" Margin="6,0,4,0" VerticalAlignment="Center" FontSize="12.5" Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="3" Text="{Binding TrackCount}" VerticalAlignment="Center" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" />
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <!-- 4. Albums & Artists Library Views -->
                 <Border Height="1" Background="{StaticResource HairlineBorderBrush}" Margin="6,4,6,8" />
 
                 <Button x:Name="BtnAlbums"

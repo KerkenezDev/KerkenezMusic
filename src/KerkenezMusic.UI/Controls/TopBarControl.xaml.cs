@@ -25,6 +25,7 @@ public partial class TopBarControl : UserControl
     public event Action? PlayAllClicked;
     public event Action? ShuffleAllClicked;
     public event Action? MixIntoQueueClicked;
+    public event Action? SaveMixPlaylistClicked;
     public event Action? ToggleQueueClicked;
 
     public event Action? SelPlayNextClicked;
@@ -70,6 +71,7 @@ public partial class TopBarControl : UserControl
         BtnPlayAll.Content = Lang.T(StringKeys.TopPlayAll);
         BtnShuffleAll.Content = Lang.T(StringKeys.TopShuffle);
         BtnMixQueue.Content = Lang.T(StringKeys.TopMixIntoQueue);
+        BtnSaveMixPlaylist.Content = Lang.T(StringKeys.MixesSaveAsPlaylist);
         BtnToggleQueue.ToolTip = Lang.T(StringKeys.TopQueueToggle);
         BtnSelPlayNext.Content = Lang.T(StringKeys.CtxPlayNext);
         BtnSelAppend.Content = Lang.T(StringKeys.CtxAppendToQueue);
@@ -77,11 +79,12 @@ public partial class TopBarControl : UserControl
         BtnSelRemove.Content = Lang.T(StringKeys.CtxRemoveFromPlaylist);
     }
 
-    public void SetHeader(string title, string subtitle = "", bool showQuickActions = true)
+    public void SetHeader(string title, string subtitle = "", bool showQuickActions = true, bool showSaveMixButton = false)
     {
         TxtHeader.Text = title;
         TxtSubtitle.Text = subtitle;
         PanelQuickActions.Visibility = showQuickActions ? Visibility.Visible : Visibility.Collapsed;
+        BtnSaveMixPlaylist.Visibility = showQuickActions && showSaveMixButton ? Visibility.Visible : Visibility.Collapsed;
     }
 
     public void UpdateSelectionBar(int selectedCount, bool isCustomPlaylist)
@@ -127,6 +130,7 @@ public partial class TopBarControl : UserControl
     private void BtnPlayAll_Click(object sender, RoutedEventArgs e) => PlayAllClicked?.Invoke();
     private void BtnShuffleAll_Click(object sender, RoutedEventArgs e) => ShuffleAllClicked?.Invoke();
     private void BtnMixQueue_Click(object sender, RoutedEventArgs e) => MixIntoQueueClicked?.Invoke();
+    private void BtnSaveMixPlaylist_Click(object sender, RoutedEventArgs e) => SaveMixPlaylistClicked?.Invoke();
     private void BtnToggleQueue_Click(object sender, RoutedEventArgs e) => ToggleQueueClicked?.Invoke();
 
     private void BtnSelPlayNext_Click(object sender, RoutedEventArgs e) => SelPlayNextClicked?.Invoke();

@@ -12,6 +12,7 @@ public sealed class TurkishLanguage : BaseLanguage
         Set(StringKeys.AppTitle, "Kerkenez Müzik");
         Set(StringKeys.NavFolders, "Klasörler");
         Set(StringKeys.NavPlaylists, "Çalma Listeleri");
+        Set(StringKeys.NavMixes, "Karışımlar");
         Set(StringKeys.NavAlbums, "Albümler");
         Set(StringKeys.NavArtists, "Sanatçılar");
         Set(StringKeys.NavSettings, "Ayarlar");
@@ -71,6 +72,7 @@ public sealed class TurkishLanguage : BaseLanguage
         Set(StringKeys.CtxPlayNext, "Sıradaki Olarak Çal");
         Set(StringKeys.CtxAppendToQueue, "Kuyruğa Ekle");
         Set(StringKeys.CtxMixAndShuffle, "Kuyruğa Karıştır ve Çal");
+        Set(StringKeys.CtxStartRadio, "Radyo Başlat");
         Set(StringKeys.CtxAddToPlaylist, "Çalma Listesine Ekle");
         Set(StringKeys.CtxSaveFolderAsPlaylist, "Klasörü Çalma Listesi Olarak Kaydet");
         Set(StringKeys.CtxRemoveFromPlaylist, "Çalma Listesinden Kaldır");
@@ -94,6 +96,28 @@ public sealed class TurkishLanguage : BaseLanguage
         Set(StringKeys.QueueMovePlayNext, "Sıradaki Olarak Taşı");
         Set(StringKeys.QueueRemoveEntry, "Kuyruktan Kaldır");
         Set(StringKeys.QueueRemoveSource, "Tüm Kaynağı Kuyruktan Kaldır");
+        Set(StringKeys.QueueAutoRadioTooltip, "Otomatik Radyo: kuyruk bitince benzer parçalarla devam et");
+
+        Set(StringKeys.MixesRefresh, "Karışımları Yenile");
+        Set(StringKeys.MixesSaveAsPlaylist, "Karışımı Liste Olarak Kaydet");
+        Set(StringKeys.MixesDaylistMorning, "Sabah Daylist");
+        Set(StringKeys.MixesDaylistAfternoon, "Öğleden Sonra Daylist");
+        Set(StringKeys.MixesDaylistEvening, "Akşam Daylist");
+        Set(StringKeys.MixesDaylistLateNight, "Gece Geç Saat Daylist");
+        Set(StringKeys.MixesDailyMixTitle, "Günlük Karışım {0}");
+        Set(StringKeys.MixesRediscoverTitle, "Yeniden Keşfet");
+        Set(StringKeys.MixesEmpty, "Kişiselleştirilmiş karışımlar oluşturmak için bir müzik klasörü ekleyin.");
+        Set(StringKeys.MixesTasteInsights, "Dinleme Profili");
+        Set(StringKeys.MixesTopArtists, "Öne Çıkan Sanatçılar");
+        Set(StringKeys.MixesTopGenres, "Öne Çıkan Türler");
+
+        Set(StringKeys.SettingsSecRecommendations, "Karışımlar, Telemetri ve Ses Analizi");
+        Set(StringKeys.SettingsEnableTelemetry, "Yerel dinleme telemetrisini etkinleştir (Karışımlar ve Radyo için)");
+        Set(StringKeys.SettingsEnableSonicAnalysis, "Arka planda ses havası ve tempo analizi yap (boşta CPU)");
+        Set(StringKeys.SettingsAutoRadioEnd, "Otomatik Radyo: kuyruk bitince benzer parçalar çal");
+        Set(StringKeys.SettingsReanalyzeSonic, "Sesi Yeniden Analiz Et");
+        Set(StringKeys.SettingsClearHistory, "Dinleme Geçmişini Sıfırla");
+        Set(StringKeys.SettingsClearHistoryConfirm, "Kaydedilen tüm dinleme telemetrisi silinsin ve öneri ağırlıkları sıfırlansın mı?");
 
         Set(StringKeys.PlayerIdleTitle, "Çalan Parça Yok");
         Set(StringKeys.PlayerIdleSubtitle, "Başlamak için bir parça seçin");

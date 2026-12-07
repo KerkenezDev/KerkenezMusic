@@ -50,6 +50,7 @@
             <Button x:Name="BtnPlayAll" Content="Play All" Style="{StaticResource AccentButtonStyle}" Padding="11,4" Margin="0,0,6,0" Click="BtnPlayAll_Click" />
             <Button x:Name="BtnShuffleAll" Content="Shuffle" Style="{StaticResource FrostedButtonStyle}" Padding="11,4" Margin="0,0,6,0" Click="BtnShuffleAll_Click" />
             <Button x:Name="BtnMixQueue" Content="Mix Into Queue" Style="{StaticResource FrostedButtonStyle}" Padding="11,4" Click="BtnMixQueue_Click" />
+            <Button x:Name="BtnSaveMixPlaylist" Content="Save Mix as Playlist" Style="{StaticResource FrostedButtonStyle}" Padding="11,4" Margin="6,0,0,0" Visibility="Collapsed" Click="BtnSaveMixPlaylist_Click" />
         </StackPanel>
 
         <!-- Contextual Multi-Select Bar -->

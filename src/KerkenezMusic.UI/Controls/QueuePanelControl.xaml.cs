@@ -105,11 +105,14 @@ public partial class QueuePanelControl : UserControl
     public event Action? ShuffleRemainingRequested;
     public event Action? SaveQueueAsPlaylistRequested;
     public event Action? ClearUpcomingRequested;
+    public event Action<bool>? AutoRadioToggled;
+    public event Action<TrackRef>? StartRadioRequested;
 
     public QueuePanelControl()
     {
         InitializeComponent();
         var font = IconFont;
+        IconAutoRadio.FontFamily = font;
         IconShuffleRem.FontFamily = font;
         IconSaveQueue.FontFamily = font;
         IconClearUp.FontFamily = font;
@@ -134,6 +137,12 @@ public partial class QueuePanelControl : UserControl
         BtnShuffleRemaining.ToolTip = Lang.T(StringKeys.QueueShuffleRemaining);
         BtnSaveQueue.ToolTip = Lang.T(StringKeys.QueueSaveAsPlaylist);
         BtnClearUpcoming.ToolTip = Lang.T(StringKeys.QueueClearUpcoming);
+        ToggleAutoRadio.ToolTip = Lang.T(StringKeys.QueueAutoRadioTooltip);
+    }
+
+    public void UpdateAutoRadioState(bool enabled)
+    {
+        ToggleAutoRadio.IsChecked = enabled;
     }
 
     public void UpdateQueue(QueueStateSnapshot snapshot)
@@ -790,12 +799,20 @@ public partial class QueuePanelControl : UserControl
         rmItem.Click += (_, _) => RemoveEntriesRequested?.Invoke(ids);
         QueueContextMenu.Items.Add(rmItem);
 
+        var startRadio = new MenuItem { Header = Lang.T(StringKeys.CtxStartRadio) };
+        var seedTrack = sel[0].Entry.Track;
+        startRadio.Click += (_, _) => StartRadioRequested?.Invoke(seedTrack);
+        QueueContextMenu.Items.Add(startRadio);
+
         string groupId = sel[0].Entry.SourceGroupId;
         var rmSource = new MenuItem { Header = $"{Lang.T(StringKeys.QueueRemoveSource)} ({sel[0].Entry.SourceLabel})" };
         rmSource.Click += (_, _) => RemoveSourceGroupRequested?.Invoke(groupId);
         QueueContextMenu.Items.Add(new Separator());
         QueueContextMenu.Items.Add(rmSource);
     }
+
+    private void ToggleAutoRadio_Click(object sender, RoutedEventArgs e)
+        => AutoRadioToggled?.Invoke(ToggleAutoRadio.IsChecked == true);
 
     private void BtnShuffleRemaining_Click(object sender, RoutedEventArgs e) => ShuffleRemainingRequested?.Invoke();
     private void BtnSaveQueue_Click(object sender, RoutedEventArgs e) => SaveQueueAsPlaylistRequested?.Invoke();

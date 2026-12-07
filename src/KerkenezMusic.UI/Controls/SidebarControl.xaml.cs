@@ -29,6 +29,36 @@ public sealed class SidebarPlaylistItemVm
     public Brush IndicatorBrush => IsActive ? new SolidColorBrush(Color.FromRgb(0x6C, 0x7C, 0xFF)) : Brushes.Transparent;
 }
 
+public sealed class SidebarMixItemVm
+{
+    public required GeneratedMix Mix { get; init; }
+    public string Title => Mix.Title;
+    public string Subtitle => Mix.Subtitle;
+    public int TrackCount => Mix.TrackCount;
+    public bool IsActive { get; init; }
+    public string IconGlyph => Mix.Kind switch
+    {
+        MixKind.Daylist => "\uE823",
+        MixKind.Rediscover => "\uE81C",
+        _ => "\uE8B1"
+    };
+    public Brush AccentBrush
+    {
+        get
+        {
+            try
+            {
+                if (ColorConverter.ConvertFromString(Mix.AccentHex) is Color c)
+                    return new SolidColorBrush(c);
+            }
+            catch { }
+            return new SolidColorBrush(Color.FromRgb(0x6C, 0x7C, 0xFF));
+        }
+    }
+    public Brush RowBg => IsActive ? new SolidColorBrush(Color.FromArgb(0x28, 0x6C, 0x7C, 0xFF)) : Brushes.Transparent;
+    public Brush IndicatorBrush => IsActive ? AccentBrush : Brushes.Transparent;
+}
+
 public partial class SidebarControl : UserControl
 {
     public const double ExpandedWidth = 188;
@@ -41,10 +71,12 @@ public partial class SidebarControl : UserControl
     private bool _isCollapsed;
     private bool _foldersExpanded = true;
     private bool _playlistsExpanded = true;
+    private bool _mixesExpanded = true;
 
     private string _activeSelectionKey = "";
     private IReadOnlyList<WatchedFolder> _rawFolders = Array.Empty<WatchedFolder>();
     private IReadOnlyList<PlaylistSummary> _rawPlaylists = Array.Empty<PlaylistSummary>();
+    private IReadOnlyList<GeneratedMix> _rawMixes = Array.Empty<GeneratedMix>();
 
     public FontFamily IconFont { get; } = IconFontHelper.GetIconFontFamily();
     public bool IsCollapsed => _isCollapsed;
@@ -68,6 +100,13 @@ public partial class SidebarControl : UserControl
     public event Action<PlaylistSummary, IReadOnlyList<TrackRef>>? TracksDroppedOnPlaylist;
     public event Action? NewPlaylistRequested;
 
+    public event Action? MixesOverviewSelected;
+    public event Action<GeneratedMix>? MixSelected;
+    public event Action<GeneratedMix>? MixPlayRequested;
+    public event Action<GeneratedMix>? MixMixShuffleRequested;
+    public event Action<GeneratedMix>? MixSaveAsPlaylistRequested;
+    public event Action? MixesRefreshRequested;
+
     public event Action? AlbumsSelected;
     public event Action? ArtistsSelected;
     public event Action? SettingsSelected;
@@ -89,6 +128,8 @@ public partial class SidebarControl : UserControl
         IconPlaylists.FontFamily = IconFont;
         ChevronPlaylists.FontFamily = IconFont;
         IconNewPlaylist.FontFamily = IconFont;
+        IconMixes.FontFamily = IconFont;
+        ChevronMixes.FontFamily = IconFont;
         IconAlbums.FontFamily = IconFont;
         IconArtists.FontFamily = IconFont;
         IconSettings.FontFamily = IconFont;
@@ -105,12 +146,14 @@ public partial class SidebarControl : UserControl
         CtxFoldersAdd.Header = Lang.T(StringKeys.NavAddFolder);
         LblPlaylists.Text = Lang.T(StringKeys.NavPlaylists);
         LblNewPlaylist.Text = Lang.T(StringKeys.NavNewPlaylist);
+        LblMixes.Text = Lang.T(StringKeys.NavMixes);
         LblAlbums.Text = Lang.T(StringKeys.NavAlbums);
         LblArtists.Text = Lang.T(StringKeys.NavArtists);
         LblSettings.Text = Lang.T(StringKeys.NavSettings);
 
         BtnFoldersHeader.ToolTip = _isCollapsed ? LblFolders.Text : null;
         BtnPlaylistsHeader.ToolTip = _isCollapsed ? LblPlaylists.Text : null;
+        BtnMixesHeader.ToolTip = _isCollapsed ? LblMixes.Text : null;
         BtnAlbums.ToolTip = _isCollapsed ? LblAlbums.Text : null;
         BtnArtists.ToolTip = _isCollapsed ? LblArtists.Text : null;
         BtnSettings.ToolTip = _isCollapsed ? LblSettings.Text : null;
@@ -124,11 +167,15 @@ public partial class SidebarControl : UserControl
         _activeSelectionKey = key;
         RefreshFolderItems();
         RefreshPlaylistItems();
+        RefreshMixItems();
 
+        bool mixesActive = string.Equals(key, "mixes", StringComparison.OrdinalIgnoreCase);
         bool albumsActive = string.Equals(key, "albums", StringComparison.OrdinalIgnoreCase);
         bool artistsActive = string.Equals(key, "artists", StringComparison.OrdinalIgnoreCase);
         bool setActive = string.Equals(key, "settings", StringComparison.OrdinalIgnoreCase);
 
+        BtnMixesHeader.Background = mixesActive ? ActiveItemBg : Brushes.Transparent;
+        IndMixes.Background = mixesActive ? ActiveBarBrush : Brushes.Transparent;
         BtnAlbums.Background = albumsActive ? ActiveItemBg : Brushes.Transparent;
         IndAlbums.Background = albumsActive ? ActiveBarBrush : Brushes.Transparent;
         BtnArtists.Background = artistsActive ? ActiveItemBg : Brushes.Transparent;
@@ -147,6 +194,12 @@ public partial class SidebarControl : UserControl
     {
         _rawPlaylists = playlists;
         RefreshPlaylistItems();
+    }
+
+    public void SetMixes(IReadOnlyList<GeneratedMix> mixes)
+    {
+        _rawMixes = mixes ?? Array.Empty<GeneratedMix>();
+        RefreshMixItems();
     }
 
     public void SetHasDefaultRootFolder(bool hasRootFolder)
@@ -172,6 +225,15 @@ public partial class SidebarControl : UserControl
         }).ToList();
     }
 
+    private void RefreshMixItems()
+    {
+        MixesItemsControl.ItemsSource = _rawMixes.Select(m => new SidebarMixItemVm
+        {
+            Mix = m,
+            IsActive = string.Equals(_activeSelectionKey, $"mix:{m.Id}", StringComparison.OrdinalIgnoreCase)
+        }).ToList();
+    }
+
     public void SetCollapsed(bool collapsed, bool animate = true)
     {
         _isCollapsed = collapsed;
@@ -186,6 +248,8 @@ public partial class SidebarControl : UserControl
         LblPlaylists.Visibility = labelVis;
         ChevronPlaylists.Visibility = labelVis;
         LblNewPlaylist.Visibility = labelVis;
+        LblMixes.Visibility = labelVis;
+        BtnMixesChevron.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         LblAlbums.Visibility = labelVis;
         LblArtists.Visibility = labelVis;
         LblSettings.Visibility = labelVis;
@@ -194,11 +258,13 @@ public partial class SidebarControl : UserControl
         {
             PanelFoldersList.Visibility = Visibility.Collapsed;
             PanelPlaylistsList.Visibility = Visibility.Collapsed;
+            PanelMixesList.Visibility = Visibility.Collapsed;
         }
         else
         {
             PanelFoldersList.Visibility = _foldersExpanded ? Visibility.Visible : Visibility.Collapsed;
             PanelPlaylistsList.Visibility = _playlistsExpanded ? Visibility.Visible : Visibility.Collapsed;
+            PanelMixesList.Visibility = _mixesExpanded ? Visibility.Visible : Visibility.Collapsed;
         }
 
         ApplyLocalization();
@@ -345,6 +411,53 @@ public partial class SidebarControl : UserControl
     }
 
     private void BtnNewPlaylist_Click(object sender, RoutedEventArgs e) => NewPlaylistRequested?.Invoke();
+
+    private void BtnMixesHeader_Click(object sender, RoutedEventArgs e)
+    {
+        SetActiveKey("mixes");
+        MixesOverviewSelected?.Invoke();
+    }
+
+    private void BtnMixesChevron_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isCollapsed)
+        {
+            SetCollapsed(false, true);
+            _mixesExpanded = true;
+            PanelMixesList.Visibility = Visibility.Visible;
+            ChevronMixes.Text = "\uE70D";
+            return;
+        }
+        _mixesExpanded = !_mixesExpanded;
+        PanelMixesList.Visibility = _mixesExpanded ? Visibility.Visible : Visibility.Collapsed;
+        ChevronMixes.Text = _mixesExpanded ? "\uE70D" : "\uE76C";
+    }
+
+    private void MixItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SidebarMixItemVm vm })
+        {
+            SetActiveKey($"mix:{vm.Mix.Id}");
+            MixSelected?.Invoke(vm.Mix);
+        }
+    }
+
+    private void MixCtxPlay_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SidebarMixItemVm vm }) MixPlayRequested?.Invoke(vm.Mix);
+    }
+
+    private void MixCtxMixShuffle_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SidebarMixItemVm vm }) MixMixShuffleRequested?.Invoke(vm.Mix);
+    }
+
+    private void MixCtxSavePlaylist_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: SidebarMixItemVm vm }) MixSaveAsPlaylistRequested?.Invoke(vm.Mix);
+    }
+
+    private void MixCtxRefresh_Click(object sender, RoutedEventArgs e) => MixesRefreshRequested?.Invoke();
 
     private void BtnAlbums_Click(object sender, RoutedEventArgs e)
     {

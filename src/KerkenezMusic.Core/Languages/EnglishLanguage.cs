@@ -12,6 +12,7 @@ public sealed class EnglishLanguage : BaseLanguage
         Set(StringKeys.AppTitle, "Kerkenez Music");
         Set(StringKeys.NavFolders, "Folders");
         Set(StringKeys.NavPlaylists, "Playlists");
+        Set(StringKeys.NavMixes, "Mixes");
         Set(StringKeys.NavAlbums, "Albums");
         Set(StringKeys.NavArtists, "Artists");
         Set(StringKeys.NavSettings, "Settings");
@@ -71,6 +72,7 @@ public sealed class EnglishLanguage : BaseLanguage
         Set(StringKeys.CtxPlayNext, "Play Next");
         Set(StringKeys.CtxAppendToQueue, "Append to Queue");
         Set(StringKeys.CtxMixAndShuffle, "Mix & Shuffle Into Queue");
+        Set(StringKeys.CtxStartRadio, "Start Radio");
         Set(StringKeys.CtxAddToPlaylist, "Add to Playlist");
         Set(StringKeys.CtxSaveFolderAsPlaylist, "Save Folder as Playlist");
         Set(StringKeys.CtxRemoveFromPlaylist, "Remove from Playlist");
@@ -94,6 +96,28 @@ public sealed class EnglishLanguage : BaseLanguage
         Set(StringKeys.QueueMovePlayNext, "Move to Play Next");
         Set(StringKeys.QueueRemoveEntry, "Remove from Queue");
         Set(StringKeys.QueueRemoveSource, "Remove Entire Source from Queue");
+        Set(StringKeys.QueueAutoRadioTooltip, "Auto-Radio: continue with similar tracks when queue ends");
+
+        Set(StringKeys.MixesRefresh, "Refresh Mixes");
+        Set(StringKeys.MixesSaveAsPlaylist, "Save Mix as Playlist");
+        Set(StringKeys.MixesDaylistMorning, "Morning Daylist");
+        Set(StringKeys.MixesDaylistAfternoon, "Afternoon Daylist");
+        Set(StringKeys.MixesDaylistEvening, "Evening Daylist");
+        Set(StringKeys.MixesDaylistLateNight, "Late Night Daylist");
+        Set(StringKeys.MixesDailyMixTitle, "Daily Mix {0}");
+        Set(StringKeys.MixesRediscoverTitle, "Rediscover");
+        Set(StringKeys.MixesEmpty, "Add a music folder to start generating personalized mixes.");
+        Set(StringKeys.MixesTasteInsights, "Taste Insights");
+        Set(StringKeys.MixesTopArtists, "Top Artists");
+        Set(StringKeys.MixesTopGenres, "Top Genres");
+
+        Set(StringKeys.SettingsSecRecommendations, "Mixes, Telemetry & Sonic Analysis");
+        Set(StringKeys.SettingsEnableTelemetry, "Enable local listening telemetry (powers Daily Mixes, Daylist & Radio)");
+        Set(StringKeys.SettingsEnableSonicAnalysis, "Analyze audio mood & tempo in background (idle CPU)");
+        Set(StringKeys.SettingsAutoRadioEnd, "Auto-Radio: continue playing similar tracks when queue ends");
+        Set(StringKeys.SettingsReanalyzeSonic, "Re-analyze Audio");
+        Set(StringKeys.SettingsClearHistory, "Reset Listening History");
+        Set(StringKeys.SettingsClearHistoryConfirm, "Erase all recorded listening telemetry and reset taste weights?");
 
         Set(StringKeys.PlayerIdleTitle, "Nothing Playing");
         Set(StringKeys.PlayerIdleSubtitle, "Select a track to begin");

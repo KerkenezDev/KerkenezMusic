@@ -1,0 +1,359 @@
+<UserControl x:Class="KerkenezMusic.UI.Views.MixesOverviewView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Integrated Header -->
+        <Border Grid.Row="0"
+                Background="{StaticResource ChromeTopBarBrush}"
+                BorderBrush="{StaticResource HairlineBorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="18,12,16,11">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock x:Name="TxtHeaderIcon"
+                               Text="&#xE734;"
+                               FontSize="16"
+                               Foreground="{StaticResource AccentBrush}"
+                               VerticalAlignment="Center"
+                               Margin="0,1,8,0" />
+                    <TextBlock x:Name="TxtTitle"
+                               Text="Mixes"
+                               FontSize="18"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource TextPrimaryBrush}"
+                               VerticalAlignment="Center" />
+                    <TextBlock x:Name="TxtSubtitle"
+                               Text=""
+                               FontSize="12"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               VerticalAlignment="Center"
+                               Margin="12,2,0,0"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+
+                <Button x:Name="BtnRefresh"
+                        Grid.Column="1"
+                        Style="{StaticResource FrostedButtonStyle}"
+                        Padding="11,5"
+                        Click="BtnRefresh_Click">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="IconRefresh" Text="&#xE72C;" FontSize="12" VerticalAlignment="Center" Margin="0,1,6,0" />
+                        <TextBlock x:Name="LblRefresh" Text="Refresh Mixes" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- Main Scrollable Content -->
+        <ScrollViewer Grid.Row="1"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      Padding="18,16,12,20">
+            <StackPanel>
+                <!-- Empty State -->
+                <StackPanel x:Name="EmptyStatePanel"
+                            Visibility="Collapsed"
+                            HorizontalAlignment="Center"
+                            Margin="0,60,0,60">
+                    <TextBlock x:Name="TxtEmptyIcon"
+                               Text="&#xE734;"
+                               FontSize="42"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               HorizontalAlignment="Center" />
+                    <TextBlock x:Name="TxtEmptyMessage"
+                               Text="Add a music folder to start generating personalized mixes."
+                               FontSize="13.5"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               HorizontalAlignment="Center"
+                               Margin="0,12,0,0" />
+                </StackPanel>
+
+                <!-- Featured Daylist Hero Card -->
+                <Border x:Name="DaylistHeroBorder"
+                        Visibility="Collapsed"
+                        CornerRadius="14"
+                        BorderBrush="#2CFFFFFF"
+                        BorderThickness="1"
+                        Padding="16"
+                        Margin="0,0,6,18"
+                        Cursor="Hand"
+                        MouseLeftButtonUp="DaylistHero_MouseLeftButtonUp"
+                        ContextMenuOpening="MixElement_ContextMenuOpening">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Color="#66162238" Offset="0.0" />
+                            <GradientStop Color="#7212141E" Offset="1.0" />
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <Border.ContextMenu>
+                        <ContextMenu />
+                    </Border.ContextMenu>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- 124x124 2x2 Cover Collage -->
+                        <Border Grid.Column="0"
+                                Width="124"
+                                Height="124"
+                                CornerRadius="10"
+                                Background="#20FFFFFF"
+                                ClipToBounds="True"
+                                Margin="0,0,18,0"
+                                VerticalAlignment="Center">
+                            <Grid>
+                                <TextBlock x:Name="DaylistFallbackIcon"
+                                           Text="&#xE823;"
+                                           FontSize="38"
+                                           Foreground="#55FFFFFF"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                                <!-- Single Cover Fallback -->
+                                <Image x:Name="DaylistSingleImg" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                <!-- 2x2 Mosaic Grid -->
+                                <Grid x:Name="DaylistMosaicGrid" Visibility="Collapsed">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Image x:Name="DaylistImg0" Grid.Row="0" Grid.Column="0" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                    <Image x:Name="DaylistImg1" Grid.Row="0" Grid.Column="1" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                    <Image x:Name="DaylistImg2" Grid.Row="1" Grid.Column="0" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                    <Image x:Name="DaylistImg3" Grid.Row="1" Grid.Column="1" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                </Grid>
+                                <Border BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="10" IsHitTestVisible="False" />
+                            </Grid>
+                        </Border>
+
+                        <!-- Hero Text + Actions -->
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                                <Border Background="#3838BDF8" BorderBrush="#6638BDF8" BorderThickness="1" CornerRadius="5" Padding="7,2">
+                                    <TextBlock Text="DAYLIST" FontSize="10" FontWeight="Bold" Foreground="#BAE6FD" />
+                                </Border>
+                                <WrapPanel x:Name="DaylistTagsPanel" Orientation="Horizontal" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <TextBlock x:Name="TxtDaylistTitle"
+                                       Text="Daylist"
+                                       FontSize="22"
+                                       FontWeight="Bold"
+                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="TxtDaylistSubtitle"
+                                       Text=""
+                                       FontSize="12.5"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       Margin="0,3,0,0"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="TxtDaylistMeta"
+                                       Text=""
+                                       FontSize="11.5"
+                                       Foreground="{StaticResource TextMutedBrush}"
+                                       Margin="0,2,0,0" />
+
+                            <StackPanel Orientation="Horizontal" Margin="0,11,0,0">
+                                <Button x:Name="BtnDaylistPlay" Style="{StaticResource AccentButtonStyle}" Padding="12,5" Margin="0,0,8,0" Click="BtnDaylistPlay_Click" />
+                                <Button x:Name="BtnDaylistMixQueue" Style="{StaticResource FrostedButtonStyle}" Padding="12,5" Margin="0,0,8,0" Click="BtnDaylistMixQueue_Click" />
+                                <Button x:Name="BtnDaylistSave" Style="{StaticResource FrostedButtonStyle}" Padding="12,5" Click="BtnDaylistSave_Click" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Daily Mixes & Rediscover Grid -->
+                <ItemsControl x:Name="MixCardsItemsControl">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border x:Name="MixCardRoot"
+                                    Width="194"
+                                    Margin="0,0,14,16"
+                                    Background="#52141620"
+                                    BorderBrush="#1AFFFFFF"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="10"
+                                    Cursor="Hand"
+                                    Tag="{Binding}"
+                                    MouseLeftButtonUp="MixCard_MouseLeftButtonUp"
+                                    ContextMenuOpening="MixElement_ContextMenuOpening">
+                                <Border.ContextMenu>
+                                    <ContextMenu />
+                                </Border.ContextMenu>
+                                <StackPanel>
+                                    <!-- 172x172 Cover Collage -->
+                                    <Border Width="172"
+                                            Height="172"
+                                            CornerRadius="8"
+                                            Background="#20FFFFFF"
+                                            ClipToBounds="True"
+                                            Margin="0,0,0,10">
+                                        <Grid>
+                                            <TextBlock Text="{Binding FallbackGlyph}"
+                                                       FontFamily="{Binding IconFont, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                       FontSize="40"
+                                                       Foreground="#55FFFFFF"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+
+                                            <!-- Single cover mode -->
+                                            <Image Source="{Binding SingleCover}"
+                                                   Visibility="{Binding SingleCoverVisibility}"
+                                                   Stretch="UniformToFill"
+                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+
+                                            <!-- 2x2 Collage mode -->
+                                            <Grid Visibility="{Binding MosaicVisibility}">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="*" />
+                                                    <RowDefinition Height="*" />
+                                                </Grid.RowDefinitions>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Image Grid.Row="0" Grid.Column="0" Source="{Binding Art0}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                <Image Grid.Row="0" Grid.Column="1" Source="{Binding Art1}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                <Image Grid.Row="1" Grid.Column="0" Source="{Binding Art2}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                <Image Grid.Row="1" Grid.Column="1" Source="{Binding Art3}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </Grid>
+
+                                            <Border CornerRadius="8" BorderBrush="#20FFFFFF" BorderThickness="1" IsHitTestVisible="False" />
+
+                                            <!-- Accent Category Pill (top-left) -->
+                                            <Border HorizontalAlignment="Left"
+                                                    VerticalAlignment="Top"
+                                                    Margin="7"
+                                                    Background="#CC10121A"
+                                                    BorderBrush="{Binding AccentBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="5"
+                                                    Padding="6,2"
+                                                    IsHitTestVisible="False">
+                                                <TextBlock Text="{Binding BadgeText}"
+                                                           FontSize="9.5"
+                                                           FontWeight="Bold"
+                                                           Foreground="{Binding AccentBrush}" />
+                                            </Border>
+
+                                            <!-- Hover Quick Play Button -->
+                                            <Button x:Name="BtnMixPlay"
+                                                    Width="38"
+                                                    Height="38"
+                                                    HorizontalAlignment="Right"
+                                                    VerticalAlignment="Bottom"
+                                                    Margin="0,0,8,8"
+                                                    Opacity="0"
+                                                    Tag="{Binding}"
+                                                    Click="BtnMixCardPlay_Click"
+                                                    Cursor="Hand">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border Background="{Binding AccentBrush}" CornerRadius="19">
+                                                            <Border.Effect>
+                                                                <DropShadowEffect Color="Black" BlurRadius="10" ShadowDepth="2" Opacity="0.55" />
+                                                            </Border.Effect>
+                                                            <TextBlock Text="&#xE768;"
+                                                                       FontFamily="{Binding IconFont, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                       FontSize="13"
+                                                                       Foreground="#101218"
+                                                                       HorizontalAlignment="Center"
+                                                                       VerticalAlignment="Center"
+                                                                       Margin="2,0,0,0" />
+                                                        </Border>
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+
+                                    <TextBlock Text="{Binding Title}"
+                                               FontSize="13.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="{StaticResource TextPrimaryBrush}"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Subtitle}"
+                                               FontSize="11.5"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               TextTrimming="CharacterEllipsis"
+                                               Margin="0,2,0,0" />
+                                    <TextBlock Text="{Binding MetaText}"
+                                               FontSize="10.5"
+                                               Foreground="{StaticResource TextMutedBrush}"
+                                               TextTrimming="CharacterEllipsis"
+                                               Margin="0,2,0,0" />
+                                </StackPanel>
+                            </Border>
+                            <DataTemplate.Triggers>
+                                <Trigger SourceName="MixCardRoot" Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="MixCardRoot" Property="Background" Value="#8E1E2232" />
+                                    <Setter TargetName="MixCardRoot" Property="BorderBrush" Value="#36FFFFFF" />
+                                    <Setter TargetName="BtnMixPlay" Property="Opacity" Value="1" />
+                                </Trigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Taste Insights Footer Strip -->
+                <Border x:Name="InsightsBorder"
+                        Visibility="Collapsed"
+                        Background="#4812141E"
+                        BorderBrush="{StaticResource HairlineBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Padding="14,12"
+                        Margin="0,4,6,8">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <TextBlock x:Name="LblInsightsTitle"
+                                       DockPanel.Dock="Left"
+                                       Text="Taste Insights"
+                                       FontSize="13.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextPrimaryBrush}" />
+                            <TextBlock x:Name="TxtInsightsStats"
+                                       DockPanel.Dock="Right"
+                                       HorizontalAlignment="Right"
+                                       FontSize="11.5"
+                                       Foreground="{StaticResource TextMutedBrush}"
+                                       VerticalAlignment="Center" />
+                        </DockPanel>
+
+                        <StackPanel x:Name="TopArtistsGroup" Margin="0,0,0,8">
+                            <TextBlock x:Name="LblTopArtists" Text="Top Artists (click to start radio)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,5" />
+                            <WrapPanel x:Name="TopArtistsPanel" Orientation="Horizontal" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="TopGenresGroup">
+                            <TextBlock x:Name="LblTopGenres" Text="Top Genres" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,5" />
+                            <WrapPanel x:Name="TopGenresPanel" Orientation="Horizontal" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

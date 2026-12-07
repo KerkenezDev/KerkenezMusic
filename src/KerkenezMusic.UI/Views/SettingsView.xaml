@@ -303,6 +303,23 @@
                                 <TextBlock x:Name="TxtCacheStats" Text="Calculating..." FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" />
                             </StackPanel>
                         </DockPanel>
+
+                        <!-- Mixes, Listening Telemetry & Sonic Analysis -->
+                        <Border BorderBrush="#12FFFFFF" BorderThickness="0,1,0,0" Margin="0,16,0,0" Padding="0,14,0,0">
+                            <StackPanel>
+                                <TextBlock x:Name="LblSecRecommendations" Text="Mixes, Telemetry &amp; Sonic Analysis" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10" />
+                                <CheckBox x:Name="ChkEnableTelemetry" Content="Enable local listening telemetry (powers Daily Mixes, Daylist &amp; Radio)" Margin="0,0,0,8" />
+                                <CheckBox x:Name="ChkEnableSonicAnalysis" Content="Analyze audio mood &amp; tempo in background (idle CPU)" Margin="0,0,0,8" />
+                                <CheckBox x:Name="ChkAutoRadioEnd" Content="Auto-Radio: continue playing similar tracks when queue ends" Margin="0,0,0,12" />
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button x:Name="BtnReanalyzeSonic" Content="Re-analyze Audio" Style="{StaticResource FrostedButtonStyle}" Padding="10,4" Margin="0,0,6,0" Click="BtnReanalyzeSonic_Click" />
+                                        <Button x:Name="BtnClearHistory" Content="Reset Listening History" Style="{StaticResource FrostedButtonStyle}" Padding="10,4" Click="BtnClearHistory_Click" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="TxtTelemetryStats" Text="Calculating..." FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
 
                     <!-- Page 3: Tray & Daemon -->

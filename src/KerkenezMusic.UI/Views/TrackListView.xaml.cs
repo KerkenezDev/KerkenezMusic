@@ -61,6 +61,7 @@ public partial class TrackListView : UserControl
     public event Action<IReadOnlyList<TrackRef>>? PlayNextRequested;
     public event Action<IReadOnlyList<TrackRef>>? AppendRequested;
     public event Action<IReadOnlyList<TrackRef>>? MixAndShuffleRequested;
+    public event Action<IReadOnlyList<TrackRef>>? StartRadioRequested;
     public event Action<string, IReadOnlyList<TrackRef>>? AddToExistingPlaylistRequested;
     public event Action<IReadOnlyList<TrackRef>>? AddToNewPlaylistRequested;
     public event Action? SaveFolderAsPlaylistRequested;
@@ -225,6 +226,7 @@ public partial class TrackListView : UserControl
             TrackContextMenu.Items.Add(MakeItem(Lang.T(StringKeys.CtxPlayNext), () => PlayNextRequested?.Invoke(selected)));
             TrackContextMenu.Items.Add(MakeItem(Lang.T(StringKeys.CtxAppendToQueue), () => AppendRequested?.Invoke(selected)));
             TrackContextMenu.Items.Add(MakeItem(Lang.T(StringKeys.CtxMixAndShuffle), () => MixAndShuffleRequested?.Invoke(selected)));
+            TrackContextMenu.Items.Add(MakeItem(Lang.T(StringKeys.CtxStartRadio), () => StartRadioRequested?.Invoke(selected)));
             TrackContextMenu.Items.Add(new Separator());
 
             var addMenu = new MenuItem { Header = Lang.T(StringKeys.CtxAddToPlaylist) };

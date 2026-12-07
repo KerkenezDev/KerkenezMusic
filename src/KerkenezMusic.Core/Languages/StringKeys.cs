@@ -5,6 +5,7 @@ public static class StringKeys
     public const string AppTitle = "AppTitle";
     public const string NavFolders = "NavFolders";
     public const string NavPlaylists = "NavPlaylists";
+    public const string NavMixes = "NavMixes";
     public const string NavAlbums = "NavAlbums";
     public const string NavArtists = "NavArtists";
     public const string NavSettings = "NavSettings";
@@ -64,6 +65,7 @@ public static class StringKeys
     public const string CtxPlayNext = "CtxPlayNext";
     public const string CtxAppendToQueue = "CtxAppendToQueue";
     public const string CtxMixAndShuffle = "CtxMixAndShuffle";
+    public const string CtxStartRadio = "CtxStartRadio";
     public const string CtxAddToPlaylist = "CtxAddToPlaylist";
     public const string CtxSaveFolderAsPlaylist = "CtxSaveFolderAsPlaylist";
     public const string CtxRemoveFromPlaylist = "CtxRemoveFromPlaylist";
@@ -87,6 +89,28 @@ public static class StringKeys
     public const string QueueMovePlayNext = "QueueMovePlayNext";
     public const string QueueRemoveEntry = "QueueRemoveEntry";
     public const string QueueRemoveSource = "QueueRemoveSource";
+    public const string QueueAutoRadioTooltip = "QueueAutoRadioTooltip";
+
+    public const string MixesRefresh = "MixesRefresh";
+    public const string MixesSaveAsPlaylist = "MixesSaveAsPlaylist";
+    public const string MixesDaylistMorning = "MixesDaylistMorning";
+    public const string MixesDaylistAfternoon = "MixesDaylistAfternoon";
+    public const string MixesDaylistEvening = "MixesDaylistEvening";
+    public const string MixesDaylistLateNight = "MixesDaylistLateNight";
+    public const string MixesDailyMixTitle = "MixesDailyMixTitle";
+    public const string MixesRediscoverTitle = "MixesRediscoverTitle";
+    public const string MixesEmpty = "MixesEmpty";
+    public const string MixesTasteInsights = "MixesTasteInsights";
+    public const string MixesTopArtists = "MixesTopArtists";
+    public const string MixesTopGenres = "MixesTopGenres";
+
+    public const string SettingsSecRecommendations = "SettingsSecRecommendations";
+    public const string SettingsEnableTelemetry = "SettingsEnableTelemetry";
+    public const string SettingsEnableSonicAnalysis = "SettingsEnableSonicAnalysis";
+    public const string SettingsAutoRadioEnd = "SettingsAutoRadioEnd";
+    public const string SettingsReanalyzeSonic = "SettingsReanalyzeSonic";
+    public const string SettingsClearHistory = "SettingsClearHistory";
+    public const string SettingsClearHistoryConfirm = "SettingsClearHistoryConfirm";
 
     public const string PlayerIdleTitle = "PlayerIdleTitle";
     public const string PlayerIdleSubtitle = "PlayerIdleSubtitle";

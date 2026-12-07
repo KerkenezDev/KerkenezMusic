@@ -435,7 +435,12 @@
                                 <Button x:Name="BtnDetailMix"
                                         Style="{StaticResource FrostedButtonStyle}"
                                         Padding="12,5"
+                                        Margin="0,0,8,0"
                                         Click="BtnDetailMix_Click" />
+                                <Button x:Name="BtnDetailStartRadio"
+                                        Style="{StaticResource FrostedButtonStyle}"
+                                        Padding="12,5"
+                                        Click="BtnDetailStartRadio_Click" />
                             </StackPanel>
                         </StackPanel>
                     </Grid>
