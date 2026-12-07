@@ -36,6 +36,11 @@ public sealed class AppSettings
     public bool EnableSmtc { get; set; } = true;
     public bool EnableTrackNotifications { get; set; } = false;
 
+    // Mixes, Telemetry & Sonic Analysis
+    public bool EnableListeningTelemetry { get; set; } = true;
+    public bool EnableSonicAnalysis { get; set; } = true;
+    public bool AutoRadioOnQueueEnd { get; set; } = false;
+
     // Metadata
     public string AppVersion { get; set; } = "1.0.0";
 

@@ -19,6 +19,7 @@ public sealed class AppPaths
     public string FoldersCsvPath { get; }
     public string QueueJsonPath { get; }
     public string MetadataDbPath { get; }
+    public string ListeningDbPath { get; }
 
     public AppPaths(string? appDataOverride = null, string? tempOverride = null)
     {
@@ -52,6 +53,7 @@ public sealed class AppPaths
         FoldersCsvPath = Path.Combine(AppDataFolder, "folders.csv");
         QueueJsonPath = Path.Combine(AppDataFolder, "queue.json");
         MetadataDbPath = Path.Combine(CacheFolder, "metadata.db");
+        ListeningDbPath = Path.Combine(AppDataFolder, "listening.db");
     }
 
     public void EnsureDirectories()

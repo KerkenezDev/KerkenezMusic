@@ -58,6 +58,25 @@ public sealed class MetadataIndexDb
                 );
                 CREATE INDEX IF NOT EXISTS idx_tracks_folder ON tracks(folder_id);
                 CREATE INDEX IF NOT EXISTS idx_tracks_search ON tracks(title, artist, album);
+
+                CREATE TABLE IF NOT EXISTS track_sonic_features (
+                    full_path TEXT PRIMARY KEY COLLATE NOCASE,
+                    file_size INTEGER NOT NULL,
+                    last_write_utc INTEGER NOT NULL,
+                    rms_energy REAL NOT NULL,
+                    dynamic_range REAL NOT NULL,
+                    spectral_centroid REAL NOT NULL,
+                    spectral_rolloff REAL NOT NULL,
+                    zero_crossing_rate REAL NOT NULL,
+                    low_band_ratio REAL NOT NULL,
+                    mid_band_ratio REAL NOT NULL,
+                    high_band_ratio REAL NOT NULL,
+                    tempo_bpm REAL NOT NULL,
+                    tempo_confidence REAL NOT NULL,
+                    spectral_flux REAL NOT NULL,
+                    silence_ratio REAL NOT NULL,
+                    analyzed_utc INTEGER NOT NULL
+                );
                 """;
             cmd.ExecuteNonQuery();
         }
@@ -196,6 +215,15 @@ public sealed class MetadataIndexDb
                 pPath.Value = p;
                 cmd.ExecuteNonQuery();
             }
+            using var delCmd = conn.CreateCommand();
+            delCmd.Transaction = tx;
+            delCmd.CommandText = "DELETE FROM track_sonic_features WHERE full_path = $path;";
+            var pDel = delCmd.Parameters.Add("$path", SqliteType.Text);
+            foreach (var p in list)
+            {
+                pDel.Value = p;
+                delCmd.ExecuteNonQuery();
+            }
             tx.Commit();
         }
     }
@@ -206,7 +234,10 @@ public sealed class MetadataIndexDb
         {
             using var conn = OpenConnection();
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "DELETE FROM tracks WHERE folder_id = $fid;";
+            cmd.CommandText = """
+                DELETE FROM track_sonic_features WHERE full_path IN (SELECT full_path FROM tracks WHERE folder_id = $fid);
+                DELETE FROM tracks WHERE folder_id = $fid;
+                """;
             cmd.Parameters.AddWithValue("$fid", folderId);
             cmd.ExecuteNonQuery();
         }
@@ -218,7 +249,10 @@ public sealed class MetadataIndexDb
         {
             using var conn = OpenConnection();
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "DELETE FROM tracks WHERE folder_id LIKE $prefix;";
+            cmd.CommandText = """
+                DELETE FROM track_sonic_features WHERE full_path IN (SELECT full_path FROM tracks WHERE folder_id LIKE $prefix);
+                DELETE FROM tracks WHERE folder_id LIKE $prefix;
+                """;
             cmd.Parameters.AddWithValue("$prefix", folderIdPrefix + "%");
             cmd.ExecuteNonQuery();
         }
@@ -230,7 +264,10 @@ public sealed class MetadataIndexDb
         {
             using var conn = OpenConnection();
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "DELETE FROM tracks;";
+            cmd.CommandText = """
+                DELETE FROM track_sonic_features;
+                DELETE FROM tracks;
+                """;
             cmd.ExecuteNonQuery();
         }
     }
@@ -341,6 +378,148 @@ public sealed class MetadataIndexDb
 
     public long GetDatabaseFileSizeBytes()
         => File.Exists(_dbPath) ? new FileInfo(_dbPath).Length : 0;
+
+    public Dictionary<string, FileFingerprint> GetAllTrackFingerprints()
+    {
+        var map = new Dictionary<string, FileFingerprint>(StringComparer.OrdinalIgnoreCase);
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT full_path, file_size, last_write_utc FROM tracks;";
+
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+            map[r.GetString(0)] = new FileFingerprint(r.GetInt64(1), r.GetInt64(2));
+        return map;
+    }
+
+    public Dictionary<string, FileFingerprint> GetSonicFeatureFingerprints()
+    {
+        var map = new Dictionary<string, FileFingerprint>(StringComparer.OrdinalIgnoreCase);
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT full_path, file_size, last_write_utc FROM track_sonic_features;";
+
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+            map[r.GetString(0)] = new FileFingerprint(r.GetInt64(1), r.GetInt64(2));
+        return map;
+    }
+
+    public Dictionary<string, TrackSonicFeatures> GetAllSonicFeatures()
+    {
+        var map = new Dictionary<string, TrackSonicFeatures>(StringComparer.OrdinalIgnoreCase);
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT full_path, file_size, last_write_utc,
+                   rms_energy, dynamic_range, spectral_centroid, spectral_rolloff,
+                   zero_crossing_rate, low_band_ratio, mid_band_ratio, high_band_ratio,
+                   tempo_bpm, tempo_confidence, spectral_flux, silence_ratio, analyzed_utc
+            FROM track_sonic_features;
+            """;
+
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            string uri = r.GetString(0);
+            long ticks = r.GetInt64(15);
+            map[uri] = new TrackSonicFeatures
+            {
+                TrackUri = uri,
+                FileSizeBytes = r.GetInt64(1),
+                LastWriteUtcTicks = r.GetInt64(2),
+                RmsEnergy = r.GetFloat(3),
+                DynamicRange = r.GetFloat(4),
+                SpectralCentroid = r.GetFloat(5),
+                SpectralRolloff = r.GetFloat(6),
+                ZeroCrossingRate = r.GetFloat(7),
+                LowBandRatio = r.GetFloat(8),
+                MidBandRatio = r.GetFloat(9),
+                HighBandRatio = r.GetFloat(10),
+                TempoBpm = r.GetFloat(11),
+                TempoConfidence = r.GetFloat(12),
+                SpectralFlux = r.GetFloat(13),
+                SilenceRatio = r.GetFloat(14),
+                AnalyzedUtc = ticks > 0 ? new DateTimeOffset(ticks, TimeSpan.Zero) : DateTimeOffset.UtcNow
+            };
+        }
+        return map;
+    }
+
+    public void UpsertSonicFeature(TrackSonicFeatures feat)
+    {
+        if (string.IsNullOrWhiteSpace(feat.TrackUri)) return;
+        lock (_writeLock)
+        {
+            using var conn = OpenConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO track_sonic_features (
+                    full_path, file_size, last_write_utc,
+                    rms_energy, dynamic_range, spectral_centroid, spectral_rolloff,
+                    zero_crossing_rate, low_band_ratio, mid_band_ratio, high_band_ratio,
+                    tempo_bpm, tempo_confidence, spectral_flux, silence_ratio, analyzed_utc
+                ) VALUES (
+                    $path, $size, $mtime,
+                    $rms, $dr, $cent, $roll,
+                    $zcr, $low, $mid, $high,
+                    $bpm, $bconf, $flux, $sil, $utc
+                )
+                ON CONFLICT(full_path) DO UPDATE SET
+                    file_size = excluded.file_size,
+                    last_write_utc = excluded.last_write_utc,
+                    rms_energy = excluded.rms_energy,
+                    dynamic_range = excluded.dynamic_range,
+                    spectral_centroid = excluded.spectral_centroid,
+                    spectral_rolloff = excluded.spectral_rolloff,
+                    zero_crossing_rate = excluded.zero_crossing_rate,
+                    low_band_ratio = excluded.low_band_ratio,
+                    mid_band_ratio = excluded.mid_band_ratio,
+                    high_band_ratio = excluded.high_band_ratio,
+                    tempo_bpm = excluded.tempo_bpm,
+                    tempo_confidence = excluded.tempo_confidence,
+                    spectral_flux = excluded.spectral_flux,
+                    silence_ratio = excluded.silence_ratio,
+                    analyzed_utc = excluded.analyzed_utc;
+                """;
+            cmd.Parameters.AddWithValue("$path", feat.TrackUri);
+            cmd.Parameters.AddWithValue("$size", feat.FileSizeBytes);
+            cmd.Parameters.AddWithValue("$mtime", feat.LastWriteUtcTicks);
+            cmd.Parameters.AddWithValue("$rms", feat.RmsEnergy);
+            cmd.Parameters.AddWithValue("$dr", feat.DynamicRange);
+            cmd.Parameters.AddWithValue("$cent", feat.SpectralCentroid);
+            cmd.Parameters.AddWithValue("$roll", feat.SpectralRolloff);
+            cmd.Parameters.AddWithValue("$zcr", feat.ZeroCrossingRate);
+            cmd.Parameters.AddWithValue("$low", feat.LowBandRatio);
+            cmd.Parameters.AddWithValue("$mid", feat.MidBandRatio);
+            cmd.Parameters.AddWithValue("$high", feat.HighBandRatio);
+            cmd.Parameters.AddWithValue("$bpm", feat.TempoBpm);
+            cmd.Parameters.AddWithValue("$bconf", feat.TempoConfidence);
+            cmd.Parameters.AddWithValue("$flux", feat.SpectralFlux);
+            cmd.Parameters.AddWithValue("$sil", feat.SilenceRatio);
+            cmd.Parameters.AddWithValue("$utc", feat.AnalyzedUtc.UtcTicks);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public int GetSonicAnalyzedCount()
+    {
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM track_sonic_features;";
+        return Convert.ToInt32(cmd.ExecuteScalar());
+    }
+
+    public void ClearSonicFeatures()
+    {
+        lock (_writeLock)
+        {
+            using var conn = OpenConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM track_sonic_features;";
+            cmd.ExecuteNonQuery();
+        }
+    }
 
     private static TrackRef ReadTrack(SqliteDataReader r)
     {
