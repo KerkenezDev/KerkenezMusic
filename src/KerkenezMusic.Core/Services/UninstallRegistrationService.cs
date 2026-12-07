@@ -9,8 +9,8 @@ public static class UninstallRegistrationService
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunValueName = "KerkenezMusicTray";
     private const string DisplayName = "Kerkenez Music";
-    private const string Publisher = "ismlEraslan";
-    private const string RepoUrl = "https://github.com/ismlEraslan/KerkenezMusic";
+    private const string Publisher = "KerkenezDev";
+    private const string RepoUrl = "https://github.com/KerkenezDev/KerkenezMusic";
 
     public static string CurrentVersion
     {

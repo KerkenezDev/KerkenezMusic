@@ -403,8 +403,21 @@ public sealed class CsvPlaylistStore
         string candidate = GetPlaylistFilePath(name);
         if (File.Exists(candidate)) return candidate;
 
-        string direct = Path.Combine(_paths.PlaylistsFolder, name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) ? name : name + ".csv");
-        return File.Exists(direct) ? direct : candidate;
+        if (string.IsNullOrWhiteSpace(name) ||
+            name.Contains(Path.DirectorySeparatorChar) ||
+            name.Contains(Path.AltDirectorySeparatorChar) ||
+            name.Contains(':') ||
+            name.Contains("..", StringComparison.Ordinal))
+        {
+            return candidate;
+        }
+
+        string root = Path.GetFullPath(_paths.PlaylistsFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        string direct = Path.GetFullPath(Path.Combine(root, name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) ? name : name + ".csv"));
+        if (direct.StartsWith(root, StringComparison.OrdinalIgnoreCase) && File.Exists(direct))
+            return direct;
+
+        return candidate;
     }
 
     private static List<TrackRef> ReadRawRows(string path, Func<string, TrackRef?>? metadataResolver)

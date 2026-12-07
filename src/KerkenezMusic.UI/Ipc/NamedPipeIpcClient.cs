@@ -61,7 +61,7 @@ public sealed class NamedPipeIpcClient : IDisposable
         NamedPipeClientStream? pipe = null;
         try
         {
-            pipe = new NamedPipeClientStream(".", IpcConstants.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            pipe = new NamedPipeClientStream(".", IpcConstants.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             await pipe.ConnectAsync(timeoutMs, ct);
 
             _pipe = pipe;

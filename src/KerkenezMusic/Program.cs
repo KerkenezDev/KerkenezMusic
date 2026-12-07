@@ -217,6 +217,15 @@ internal static class Program
                     File.Delete(AppPaths.Default.ConfigFilePath);
                 if (File.Exists(AppPaths.Default.QueueJsonPath))
                     File.Delete(AppPaths.Default.QueueJsonPath);
+                foreach (string dbFile in new[]
+                {
+                    AppPaths.Default.ListeningDbPath,
+                    AppPaths.Default.ListeningDbPath + "-wal",
+                    AppPaths.Default.ListeningDbPath + "-shm"
+                })
+                {
+                    if (File.Exists(dbFile)) File.Delete(dbFile);
+                }
             }
         }
         catch { }

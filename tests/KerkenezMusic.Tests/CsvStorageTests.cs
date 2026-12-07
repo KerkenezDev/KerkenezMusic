@@ -126,6 +126,22 @@ public sealed class CsvStorageTests : IDisposable
         Assert.Equal(3, imported.TrackCount);
     }
 
+    [Fact]
+    public void CsvPlaylistStore_RejectsPathTraversalAndAbsolutePathsOutsidePlaylistsFolder()
+    {
+        var store = new CsvPlaylistStore(_paths);
+        string outsideCsv = Path.Combine(_root, "folders.csv");
+        File.WriteAllText(outsideCsv, "id,name,path,recursive,added_utc\r\nf1,Secret,C:\\Music\\Secret,true,2026-01-01T00:00:00Z\r\n");
+
+        Assert.Empty(store.GetTracks(@"..\folders"));
+        Assert.Empty(store.GetTracks(@"..\folders.csv"));
+        Assert.Empty(store.GetTracks(outsideCsv));
+
+        Assert.False(store.DeletePlaylist(@"..\folders"));
+        Assert.False(store.DeletePlaylist(outsideCsv));
+        Assert.True(File.Exists(outsideCsv));
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_root, recursive: true); } catch { }
