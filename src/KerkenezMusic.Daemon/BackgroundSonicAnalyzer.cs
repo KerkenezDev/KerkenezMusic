@@ -17,7 +17,8 @@ public sealed class BackgroundSonicAnalyzer : IDisposable
 
     public bool IsRunning => _isRunning;
 
-    public event Action? BatchCompleted;
+    public event Action? ProgressUpdated;
+    public event Action? PassCompleted;
 
     public BackgroundSonicAnalyzer(MetadataIndexDb indexDb, Func<bool> isEnabled)
     {
@@ -103,14 +104,14 @@ public sealed class BackgroundSonicAnalyzer : IDisposable
                 }
 
                 if (analyzedInPass > 0 && (analyzedInPass % 20) == 0)
-                    BatchCompleted?.Invoke();
+                    ProgressUpdated?.Invoke();
 
                 await Task.Delay(35, ct);
             }
 
             _isRunning = false;
             if (analyzedInPass > 0)
-                BatchCompleted?.Invoke();
+                PassCompleted?.Invoke();
         }
         catch (OperationCanceledException)
         {

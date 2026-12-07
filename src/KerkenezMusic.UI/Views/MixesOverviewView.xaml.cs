@@ -174,7 +174,20 @@ public partial class MixesOverviewView : UserControl, ILocalizableView
         _ = LoadCollageArtworkAsync(_coverCts.Token);
     }
 
-    private void UpdateInsights(TasteInsights insights)
+    public void UpdateSonicProgress(int analyzedCount, int totalCount, bool isRunning)
+    {
+        if (_snapshot == null) return;
+        var updatedInsights = _snapshot.Insights with
+        {
+            AnalyzedTrackCount = analyzedCount,
+            TotalLibraryTrackCount = totalCount > 0 ? totalCount : _snapshot.Insights.TotalLibraryTrackCount,
+            IsSonicAnalysisRunning = isRunning
+        };
+        _snapshot = _snapshot with { Insights = updatedInsights };
+        UpdateHeaderSubtitle(updatedInsights);
+    }
+
+    private void UpdateHeaderSubtitle(TasteInsights insights)
     {
         string learnedPart = $"{insights.LearnedTrackCount} tracks learned";
         string sonicPart = insights.TotalLibraryTrackCount > 0
@@ -184,6 +197,11 @@ public partial class MixesOverviewView : UserControl, ILocalizableView
             sonicPart += " (analyzing...)";
 
         TxtSubtitle.Text = string.IsNullOrEmpty(sonicPart) ? learnedPart : $"{learnedPart} · {sonicPart}";
+    }
+
+    private void UpdateInsights(TasteInsights insights)
+    {
+        UpdateHeaderSubtitle(insights);
         TxtInsightsStats.Text = $"{insights.TotalPlayEvents} listening events recorded";
 
         TopArtistsPanel.Children.Clear();

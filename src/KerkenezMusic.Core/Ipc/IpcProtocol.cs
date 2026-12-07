@@ -110,6 +110,7 @@ public static class IpcEvents
     public const string QueueChanged = "queue_changed";
     public const string LibraryChanged = "library_changed";
     public const string MixesChanged = "mixes_changed";
+    public const string SonicProgress = "sonic_progress";
     public const string SettingsUpdated = "settings_updated";
     public const string LogLine = "log_line";
 }

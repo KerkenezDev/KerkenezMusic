@@ -401,6 +401,13 @@ public partial class MainWindow
                     _ = sv.RefreshFromDaemonAsync();
                 }
                 break;
+
+            case IpcEvents.SonicProgress when payload.HasValue:
+                int analyzed = payload.Value.TryGetProperty("analyzedCount", out var aEl) ? aEl.GetInt32() : 0;
+                int total = payload.Value.TryGetProperty("totalCount", out var tEl) ? tEl.GetInt32() : 0;
+                bool isRunning = payload.Value.TryGetProperty("isRunning", out var rEl) && rEl.GetBoolean();
+                _mixesHubView.UpdateSonicProgress(analyzed, total, isRunning);
+                break;
         }
     }
 

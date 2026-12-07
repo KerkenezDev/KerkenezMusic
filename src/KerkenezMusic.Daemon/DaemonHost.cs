@@ -104,7 +104,16 @@ public sealed class DaemonHost : IDisposable
         _smtc = new SmtcController();
         _listeningDb = new ListeningTelemetryDb(_paths);
         _sonicAnalyzer = new BackgroundSonicAnalyzer(_indexDb, () => _configService.Settings.EnableSonicAnalysis);
-        _sonicAnalyzer.BatchCompleted += () =>
+        _sonicAnalyzer.ProgressUpdated += () =>
+        {
+            BroadcastEvent?.Invoke(IpcEvents.SonicProgress, new
+            {
+                analyzedCount = _indexDb.GetSonicAnalyzedCount(),
+                totalCount = _indexDb.GetTrackCount(),
+                isRunning = _sonicAnalyzer.IsRunning
+            });
+        };
+        _sonicAnalyzer.PassCompleted += () =>
         {
             InvalidateMixCache();
             BroadcastEvent?.Invoke(IpcEvents.MixesChanged, null);
