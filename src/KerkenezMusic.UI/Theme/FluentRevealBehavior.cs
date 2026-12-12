@@ -7,7 +7,7 @@ namespace KerkenezMusic.UI.Theme;
 
 public static class FluentRevealBehavior
 {
-    private const double SpotlightRadius = 140.0;
+    private const double SpotlightRadius = 118.0;
     private const double ProximityPadding = 10.0;
     private const double FadeDurationMs = 180.0;
 
@@ -24,6 +24,20 @@ public static class FluentRevealBehavior
             typeof(bool),
             typeof(FluentRevealBehavior),
             new PropertyMetadata(false, OnIsRevealTargetChanged));
+
+    public static readonly DependencyProperty IntensityProperty =
+        DependencyProperty.RegisterAttached(
+            "Intensity",
+            typeof(double),
+            typeof(FluentRevealBehavior),
+            new PropertyMetadata(1.0));
+
+    public static readonly DependencyProperty RadiusProperty =
+        DependencyProperty.RegisterAttached(
+            "Radius",
+            typeof(double),
+            typeof(FluentRevealBehavior),
+            new PropertyMetadata(SpotlightRadius));
 
     private static readonly DependencyProperty ContainerControllerProperty =
         DependencyProperty.RegisterAttached(
@@ -42,6 +56,12 @@ public static class FluentRevealBehavior
 
     public static bool GetIsRevealTarget(DependencyObject obj) => (bool)obj.GetValue(IsRevealTargetProperty);
     public static void SetIsRevealTarget(DependencyObject obj, bool value) => obj.SetValue(IsRevealTargetProperty, value);
+
+    public static double GetIntensity(DependencyObject obj) => (double)obj.GetValue(IntensityProperty);
+    public static void SetIntensity(DependencyObject obj, double value) => obj.SetValue(IntensityProperty, value);
+
+    public static double GetRadius(DependencyObject obj) => (double)obj.GetValue(RadiusProperty);
+    public static void SetRadius(DependencyObject obj, double value) => obj.SetValue(RadiusProperty, value);
 
     private static void OnIsContainerChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -82,6 +102,7 @@ public static class FluentRevealBehavior
         public Border Border { get; }
         public RadialGradientBrush BorderLight { get; }
         public RadialGradientBrush SurfaceLight { get; }
+        public bool WasHovered { get; set; }
 
         private RevealContainerController? _owner;
         private bool _attached;
@@ -98,8 +119,8 @@ public static class FluentRevealBehavior
                 Opacity = 0.0,
                 GradientStops = new GradientStopCollection
                 {
-                    new GradientStop(Color.FromArgb(0x64, 0xFF, 0xFF, 0xFF), 0.0),
-                    new GradientStop(Color.FromArgb(0x28, 0x9C, 0xA8, 0xFF), 0.55),
+                    new GradientStop(Color.FromArgb(0x7C, 0xFF, 0xFF, 0xFF), 0.0),
+                    new GradientStop(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF), 0.48),
                     new GradientStop(Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF), 1.0)
                 }
             };
@@ -112,8 +133,8 @@ public static class FluentRevealBehavior
                 Opacity = 0.0,
                 GradientStops = new GradientStopCollection
                 {
-                    new GradientStop(Color.FromArgb(0x16, 0xFF, 0xFF, 0xFF), 0.0),
-                    new GradientStop(Color.FromArgb(0x07, 0x8E, 0x9C, 0xFF), 0.52),
+                    new GradientStop(Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF), 0.0),
+                    new GradientStop(Color.FromArgb(0x0D, 0xFF, 0xFF, 0xFF), 0.52),
                     new GradientStop(Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF), 1.0)
                 }
             };
@@ -161,19 +182,28 @@ public static class FluentRevealBehavior
             _owner = null;
         }
 
-        public void SetLighting(Point localCenter, double alpha)
+        public void SetRadius(double radius)
+        {
+            BorderLight.RadiusX = radius;
+            BorderLight.RadiusY = radius;
+            SurfaceLight.RadiusX = radius;
+            SurfaceLight.RadiusY = radius;
+        }
+
+        public void SetLighting(Point localCenter, double borderAlpha, double surfaceAlpha)
         {
             BorderLight.Center = localCenter;
             BorderLight.GradientOrigin = localCenter;
-            BorderLight.Opacity = alpha;
+            BorderLight.Opacity = borderAlpha;
 
             SurfaceLight.Center = localCenter;
             SurfaceLight.GradientOrigin = localCenter;
-            SurfaceLight.Opacity = alpha;
+            SurfaceLight.Opacity = surfaceAlpha;
         }
 
         public void ClearLighting()
         {
+            WasHovered = false;
             if (BorderLight.Opacity != 0.0) BorderLight.Opacity = 0.0;
             if (SurfaceLight.Opacity != 0.0) SurfaceLight.Opacity = 0.0;
         }
@@ -237,7 +267,11 @@ public static class FluentRevealBehavior
             _targets.Clear();
         }
 
-        public void RegisterTarget(RevealTargetState target) => _targets.Add(target);
+        public void RegisterTarget(RevealTargetState target)
+        {
+            target.SetRadius(Math.Max(20.0, GetRadius(_container)));
+            _targets.Add(target);
+        }
 
         public void UnregisterTarget(RevealTargetState target)
         {
@@ -334,7 +368,10 @@ public static class FluentRevealBehavior
 
         private void UpdateSpotlightFrame()
         {
-            double reach = SpotlightRadius + ProximityPadding;
+            double radius = Math.Max(20.0, GetRadius(_container));
+            double intensity = Math.Clamp(GetIntensity(_container), 0.0, 1.0);
+            double effectiveAlpha = _alpha * intensity;
+            double reach = radius + ProximityPadding;
             _scratchToDim.Clear();
 
             foreach (var target in _currentlyLit)
@@ -349,7 +386,7 @@ public static class FluentRevealBehavior
                 _currentlyLit.Remove(item);
             }
 
-            if (_alpha <= 0.005)
+            if (effectiveAlpha <= 0.005)
             {
                 DimAllLit();
                 return;
@@ -385,8 +422,19 @@ public static class FluentRevealBehavior
 
                 if (inRange)
                 {
+                    if (_pointerInside)
+                    {
+                        target.WasHovered =
+                            _pointerPos.X >= topLeft.X &&
+                            _pointerPos.X <= topLeft.X + w &&
+                            _pointerPos.Y >= topLeft.Y &&
+                            _pointerPos.Y <= topLeft.Y + h;
+                    }
+
                     var localCenter = new Point(_pointerPos.X - topLeft.X, _pointerPos.Y - topLeft.Y);
-                    target.SetLighting(localCenter, _alpha);
+                    double borderAlpha = target.WasHovered ? effectiveAlpha : effectiveAlpha * 0.42;
+                    double surfaceAlpha = target.WasHovered ? effectiveAlpha : 0.0;
+                    target.SetLighting(localCenter, borderAlpha, surfaceAlpha);
                     _currentlyLit.Add(target);
                 }
                 else if (_currentlyLit.Remove(target))

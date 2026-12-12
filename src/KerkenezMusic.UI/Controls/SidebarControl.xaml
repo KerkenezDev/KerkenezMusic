@@ -6,7 +6,9 @@
              Background="{StaticResource ChromeSidebarBrush}"
              BorderBrush="{StaticResource HairlineBorderBrush}"
              BorderThickness="0,0,1,0">
-    <Grid theme:FluentRevealBehavior.IsContainer="True">
+    <Grid theme:FluentRevealBehavior.IsContainer="True"
+          theme:FluentRevealBehavior.Intensity="0.72"
+          theme:FluentRevealBehavior.Radius="92">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />

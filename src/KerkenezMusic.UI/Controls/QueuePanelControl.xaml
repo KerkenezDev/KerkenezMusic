@@ -4,7 +4,7 @@
              xmlns:controls="clr-namespace:KerkenezMusic.UI.Controls"
              xmlns:theme="clr-namespace:KerkenezMusic.UI.Theme"
              Background="Transparent">
-    <Grid>
+    <Grid theme:FluentRevealBehavior.IsContainer="True">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -84,7 +84,6 @@
                      VirtualizingPanel.ScrollUnit="Pixel"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      theme:OverscrollBehavior.IsEnabled="True"
-                     theme:FluentRevealBehavior.IsContainer="True"
                      ScrollViewer.ScrollChanged="QueueList_ScrollChanged"
                      MouseDoubleClick="QueueList_MouseDoubleClick"
                      PreviewKeyDown="QueueList_PreviewKeyDown"
@@ -128,9 +127,6 @@
                                         </Grid>
                                     </Border>
                                     <ControlTemplate.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Bd" Property="Background" Value="#1CFFFFFF" />
-                                        </Trigger>
                                         <Trigger Property="IsSelected" Value="True">
                                             <Setter TargetName="Bd" Property="Background" Value="#346C7CFF" />
                                         </Trigger>

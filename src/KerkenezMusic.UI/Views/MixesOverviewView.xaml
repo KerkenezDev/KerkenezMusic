@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:theme="clr-namespace:KerkenezMusic.UI.Theme"
              Background="Transparent">
-    <Grid>
+    <Grid theme:FluentRevealBehavior.IsContainer="True">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -15,7 +15,7 @@
                 BorderBrush="{StaticResource HairlineBorderBrush}"
                 BorderThickness="0,0,0,1"
                 Padding="18,12,16,11">
-            <Grid>
+            <Grid theme:FluentRevealBehavior.IsContainer="True">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -61,7 +61,6 @@
                       VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled"
                       theme:OverscrollBehavior.IsEnabled="True"
-                      theme:FluentRevealBehavior.IsContainer="True"
                       Padding="18,16,12,20">
             <StackPanel>
                 <!-- Empty State -->
@@ -101,7 +100,7 @@
                     <Border.ContextMenu>
                         <ContextMenu />
                     </Border.ContextMenu>
-                    <Grid>
+                    <Grid theme:FluentRevealBehavior.IsContainer="True">
                         <Border CornerRadius="14"
                                 BorderThickness="1"
                                 IsHitTestVisible="False"
@@ -121,7 +120,7 @@
                                 ClipToBounds="True"
                                 Margin="0,0,18,0"
                                 VerticalAlignment="Center">
-                            <Grid>
+                            <Grid theme:FluentRevealBehavior.IsContainer="True">
                                 <TextBlock x:Name="DaylistFallbackIcon"
                                            Text="&#xE823;"
                                            FontSize="38"
@@ -209,7 +208,7 @@
                                 <Border.ContextMenu>
                                     <ContextMenu />
                                 </Border.ContextMenu>
-                                <Grid>
+                                <Grid theme:FluentRevealBehavior.IsContainer="True">
                                     <Border CornerRadius="12"
                                             BorderThickness="1"
                                             IsHitTestVisible="False"
@@ -222,7 +221,7 @@
                                             Background="#20FFFFFF"
                                             ClipToBounds="True"
                                             Margin="0,0,0,10">
-                                        <Grid>
+                                        <Grid theme:FluentRevealBehavior.IsContainer="True">
                                             <TextBlock Text="{Binding FallbackGlyph}"
                                                        FontFamily="{Binding IconFont, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                        FontSize="40"
@@ -321,8 +320,6 @@
                             </Border>
                             <DataTemplate.Triggers>
                                 <Trigger SourceName="MixCardRoot" Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="MixCardRoot" Property="Background" Value="#8E1E2232" />
-                                    <Setter TargetName="MixCardRoot" Property="BorderBrush" Value="#36FFFFFF" />
                                     <Setter TargetName="BtnMixPlay" Property="Opacity" Value="1" />
                                 </Trigger>
                             </DataTemplate.Triggers>

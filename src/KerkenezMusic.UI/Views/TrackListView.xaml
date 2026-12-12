@@ -4,7 +4,7 @@
              xmlns:controls="clr-namespace:KerkenezMusic.UI.Controls"
              xmlns:theme="clr-namespace:KerkenezMusic.UI.Theme"
              Background="Transparent">
-    <Grid>
+    <Grid theme:FluentRevealBehavior.IsContainer="True">
         <Grid.RowDefinitions>
             <RowDefinition Height="36" />
             <RowDefinition Height="*" />
@@ -87,7 +87,6 @@
                  VirtualizingStackPanel.VirtualizationMode="Recycling"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                  theme:OverscrollBehavior.IsEnabled="True"
-                 theme:FluentRevealBehavior.IsContainer="True"
                  AllowDrop="True"
                  SelectionChanged="TracksList_SelectionChanged"
                  MouseDoubleClick="TracksList_MouseDoubleClick"
@@ -133,9 +132,6 @@
                                     </Grid>
                                 </Border>
                                 <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Bd" Property="Background" Value="#1CFFFFFF" />
-                                    </Trigger>
                                     <Trigger Property="IsSelected" Value="True">
                                         <Setter TargetName="Bd" Property="Background" Value="#346C7CFF" />
                                     </Trigger>

@@ -2,9 +2,10 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:KerkenezMusic.UI.Controls"
+             xmlns:theme="clr-namespace:KerkenezMusic.UI.Theme"
              Height="84"
              Background="Transparent">
-    <Grid Margin="16,6">
+    <Grid Margin="16,6" theme:FluentRevealBehavior.IsContainer="True">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="280" />
             <ColumnDefinition Width="*" />

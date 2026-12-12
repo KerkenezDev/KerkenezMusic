@@ -49,7 +49,7 @@ public sealed class SidebarFolderItemVm : INotifyPropertyChanged
 public sealed class SidebarPlaylistItemVm : INotifyPropertyChanged
 {
     private static readonly Brush ActiveRowBgBrush = CreateFrozenBrush(Color.FromArgb(0x28, 0x6C, 0x7C, 0xFF));
-    private static readonly Brush FavoritesRoseBrush = CreateFrozenBrush(Color.FromRgb(0xF4, 0x3F, 0x5E));
+    private static readonly Brush FavoritesRoseBrush = CreateFrozenBrush(Color.FromRgb(0xF4, 0xF5, 0xF9));
     private static readonly Brush DefaultIconBrush = CreateFrozenBrush(Color.FromRgb(0xA6, 0xAC, 0xBE));
     private bool _isActive;
 

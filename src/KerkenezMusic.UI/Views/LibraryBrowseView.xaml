@@ -4,7 +4,7 @@
              xmlns:views="clr-namespace:KerkenezMusic.UI.Views"
              xmlns:theme="clr-namespace:KerkenezMusic.UI.Theme"
              Background="Transparent">
-    <Grid>
+    <Grid theme:FluentRevealBehavior.IsContainer="True">
         <!-- GRID MODE -->
         <Grid x:Name="GridModeRoot" Visibility="Visible">
             <Grid.RowDefinitions>
@@ -20,7 +20,7 @@
                     Padding="18,12,16,10">
                 <StackPanel>
                     <!-- Primary Toolbar -->
-                    <Grid>
+                    <Grid theme:FluentRevealBehavior.IsContainer="True">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -202,9 +202,8 @@
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled"
                           theme:OverscrollBehavior.IsEnabled="True"
-                          theme:FluentRevealBehavior.IsContainer="True"
                           Padding="18,16,10,18">
-                <Grid>
+                <Grid theme:FluentRevealBehavior.IsContainer="True">
                     <ItemsControl x:Name="CardsItemsControl">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -227,7 +226,7 @@
                                     <Border.ContextMenu>
                                         <ContextMenu />
                                     </Border.ContextMenu>
-                                    <Grid>
+                                    <Grid theme:FluentRevealBehavior.IsContainer="True">
                                         <Border CornerRadius="12"
                                                 BorderThickness="1"
                                                 IsHitTestVisible="False"
@@ -324,8 +323,6 @@
                                 </Border>
                                 <DataTemplate.Triggers>
                                     <Trigger SourceName="CardRoot" Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="CardRoot" Property="Background" Value="#8E1F2232" />
-                                        <Setter TargetName="CardRoot" Property="BorderBrush" Value="#34FFFFFF" />
                                         <Setter TargetName="BtnCardPlay" Property="Opacity" Value="1" />
                                     </Trigger>
                                 </DataTemplate.Triggers>
@@ -387,7 +384,7 @@
                         </StackPanel>
                     </Button>
 
-                    <Grid>
+                    <Grid theme:FluentRevealBehavior.IsContainer="True">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
