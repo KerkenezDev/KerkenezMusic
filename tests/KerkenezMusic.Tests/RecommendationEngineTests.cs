@@ -232,6 +232,54 @@ public sealed class RecommendationEngineTests : IDisposable
         Assert.Equal(true, clearedObj);
     }
 
+    [Fact]
+    public void GenerateMixesHub_FavoritesBoostMixesRadioInsights_WithoutCollapsingDailyMixes()
+    {
+        var baseCtx = BuildSampleLibraryContext();
+        string favMetal = "C:\\Music\\Metal\\m1.flac";
+        string favJazz = "C:\\Music\\Jazz\\j1.flac";
+        var favTrackList = baseCtx.IndexedTracks
+            .Where(x => x.Track.TrackUri == favMetal || x.Track.TrackUri == favJazz)
+            .Select(x => x.Track)
+            .ToList();
+
+        var ctx = baseCtx with
+        {
+            FavoriteTrackUris = new HashSet<string>(new[] { favMetal, favJazz }, StringComparer.OrdinalIgnoreCase),
+            PlaylistTracks = new Dictionary<string, IReadOnlyList<TrackRef>>(StringComparer.OrdinalIgnoreCase)
+            {
+                [CsvPlaylistStore.FavoritesPlaylistName] = favTrackList
+            }
+        };
+
+        var snap = RecommendationEngine.GenerateMixesHub(ctx, new DateTime(2026, 12, 13, 15, 0, 0), refreshSalt: 0);
+
+        // Diverse favorites in Favorites playlist should not collapse Daily Mixes into a single cluster
+        var dailyMixes = snap.Mixes.Where(m => m.Kind == MixKind.DailyMix).ToList();
+        Assert.True(dailyMixes.Count >= 2);
+
+        // Daylist and Rediscover reflect explicit favorites even with zero play events
+        var daylist = snap.Mixes.First(m => m.Kind == MixKind.Daylist);
+        Assert.Contains(daylist.Tracks, t => t.TrackUri == favMetal || t.TrackUri == favJazz);
+
+        var rediscover = snap.Mixes.First(m => m.Kind == MixKind.Rediscover);
+        Assert.Contains(rediscover.Tracks, t => t.TrackUri == favMetal || t.TrackUri == favJazz);
+
+        // Taste Insights top artists include favorited track artists
+        Assert.Contains(snap.Insights.TopArtists, a => a == "Dream Theater" || a == "Miles Davis");
+
+        // Fallback Radio (empty seed URIs) prefers favorited tracks
+        var fallbackRadio = RecommendationEngine.GenerateRadio(ctx, new RadioSeedRequest
+        {
+            SeedKind = "Artist",
+            SeedLabel = "",
+            SeedTrackUris = Array.Empty<string>(),
+            Count = 5,
+            PlayImmediately = false
+        });
+        Assert.Contains(fallbackRadio, t => t.TrackUri == favMetal || t.TrackUri == favJazz);
+    }
+
     public void Dispose()
     {
         try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); } catch { }

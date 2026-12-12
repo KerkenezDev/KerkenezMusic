@@ -1,11 +1,17 @@
 using System.Globalization;
 using System.Text;
+using KerkenezMusic.Core.Ipc;
 using KerkenezMusic.Core.Models;
 
 namespace KerkenezMusic.Core.Library;
 
 public sealed class CsvPlaylistStore
 {
+    public const string FavoritesPlaylistName = "Favorites";
+
+    public static bool IsFavoritesPlaylist(string? name)
+        => string.Equals(name?.Trim(), FavoritesPlaylistName, StringComparison.OrdinalIgnoreCase);
+
     private static readonly string[] Header =
     {
         "position", "track_uri",
@@ -48,7 +54,64 @@ public sealed class CsvPlaylistStore
                     LastModifiedUtc = file.LastWriteTimeUtc
                 });
             }
-            return list;
+            return list
+                .OrderByDescending(p => IsFavoritesPlaylist(p.Name))
+                .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+    }
+
+    public PlaylistSummary EnsureFavoritesPlaylist()
+        => CreatePlaylist(FavoritesPlaylistName);
+
+    public HashSet<string> GetFavoriteTrackUris()
+    {
+        lock (_lock)
+        {
+            string path = ResolveExistingPath(FavoritesPlaylistName);
+            if (!File.Exists(path))
+                return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            var tracks = ReadRawRows(path, null);
+            return tracks
+                .Where(t => !string.IsNullOrWhiteSpace(t.TrackUri))
+                .Select(t => t.TrackUri)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    public FavoriteToggleResult ToggleFavorite(TrackRef track)
+    {
+        if (string.IsNullOrWhiteSpace(track.TrackUri))
+            throw new ArgumentException("Track URI cannot be empty.", nameof(track));
+
+        lock (_lock)
+        {
+            string path = GetPlaylistFilePath(FavoritesPlaylistName);
+            var existing = File.Exists(path) ? ReadRawRows(path, null) : new List<TrackRef>();
+
+            bool alreadyFavorite = existing.Any(t => string.Equals(t.TrackUri, track.TrackUri, StringComparison.OrdinalIgnoreCase));
+            bool nowFavorite;
+
+            if (alreadyFavorite)
+            {
+                existing.RemoveAll(t => string.Equals(t.TrackUri, track.TrackUri, StringComparison.OrdinalIgnoreCase));
+                nowFavorite = false;
+            }
+            else
+            {
+                existing.Add(track with { AddedUtc = track.AddedUtc == default ? DateTimeOffset.UtcNow : track.AddedUtc });
+                nowFavorite = true;
+            }
+
+            WriteTracks(path, existing);
+            var uris = existing
+                .Where(t => !string.IsNullOrWhiteSpace(t.TrackUri))
+                .Select(t => t.TrackUri)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            return new FavoriteToggleResult(track.TrackUri, nowFavorite, uris);
         }
     }
 
@@ -77,6 +140,9 @@ public sealed class CsvPlaylistStore
     public bool RenamePlaylist(string oldName, string newName)
     {
         string cleanNew = ValidateName(newName);
+        if (IsFavoritesPlaylist(oldName) || IsFavoritesPlaylist(cleanNew))
+            throw new InvalidOperationException("The Favorites playlist cannot be renamed.");
+
         lock (_lock)
         {
             string oldPath = ResolveExistingPath(oldName);
@@ -122,6 +188,9 @@ public sealed class CsvPlaylistStore
 
     public bool DeletePlaylist(string name)
     {
+        if (IsFavoritesPlaylist(name))
+            throw new InvalidOperationException("The Favorites playlist cannot be deleted.");
+
         lock (_lock)
         {
             string path = ResolveExistingPath(name);
@@ -156,10 +225,15 @@ public sealed class CsvPlaylistStore
             var existing = File.Exists(path) ? ReadRawRows(path, null) : new List<TrackRef>();
             int countBefore = existing.Count;
             var now = DateTimeOffset.UtcNow;
+            bool dedupeFavorites = IsFavoritesPlaylist(playlistName);
+            var seen = dedupeFavorites
+                ? existing.Select(t => t.TrackUri).ToHashSet(StringComparer.OrdinalIgnoreCase)
+                : null;
 
             foreach (var t in tracksToAdd)
             {
                 if (string.IsNullOrWhiteSpace(t.TrackUri)) continue;
+                if (seen != null && !seen.Add(t.TrackUri)) continue;
                 existing.Add(t with { AddedUtc = t.AddedUtc == default ? now : t.AddedUtc });
             }
 

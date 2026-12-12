@@ -52,25 +52,5 @@
             <Button x:Name="BtnMixQueue" Content="Mix Into Queue" Style="{StaticResource FrostedButtonStyle}" Padding="11,4" Click="BtnMixQueue_Click" />
             <Button x:Name="BtnSaveMixPlaylist" Content="Save Mix as Playlist" Style="{StaticResource FrostedButtonStyle}" Padding="11,4" Margin="6,0,0,0" Visibility="Collapsed" Click="BtnSaveMixPlaylist_Click" />
         </StackPanel>
-
-        <!-- Contextual Multi-Select Bar -->
-        <Border x:Name="SelectionBar"
-                Visibility="Collapsed"
-                Background="#246C7CFF"
-                BorderBrush="{StaticResource HairlineBorderBrush}"
-                BorderThickness="1"
-                CornerRadius="7"
-                Padding="10,6"
-                Margin="0,8,0,0">
-            <DockPanel>
-                <TextBlock x:Name="TxtSelectionCount" DockPanel.Dock="Left" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,14,0" />
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
-                    <Button x:Name="BtnSelPlayNext" Content="Play Next" Style="{StaticResource FrostedButtonStyle}" Padding="9,3" Margin="0,0,6,0" Click="BtnSelPlayNext_Click" />
-                    <Button x:Name="BtnSelAppend" Content="Append to Queue" Style="{StaticResource FrostedButtonStyle}" Padding="9,3" Margin="0,0,6,0" Click="BtnSelAppend_Click" />
-                    <Button x:Name="BtnSelAddToPlaylist" Content="Add to Playlist" Style="{StaticResource FrostedButtonStyle}" Padding="9,3" Margin="0,0,6,0" Click="BtnSelAddToPlaylist_Click" />
-                    <Button x:Name="BtnSelRemove" Content="Remove" Style="{StaticResource FrostedButtonStyle}" Padding="9,3" Visibility="Collapsed" Click="BtnSelRemove_Click" />
-                </StackPanel>
-            </DockPanel>
-        </Border>
     </StackPanel>
 </UserControl>

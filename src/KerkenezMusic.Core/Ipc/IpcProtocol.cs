@@ -81,6 +81,8 @@ public static class IpcCommands
     public const string PruneUnavailablePlaylistTracks = "prune_unavailable_playlist_tracks";
     public const string ImportM3u = "import_m3u";
     public const string ExportM3u = "export_m3u";
+    public const string ToggleFavorite = "toggle_favorite";
+    public const string GetFavoriteUris = "get_favorite_uris";
 
     public const string GetActiveLyrics = "get_active_lyrics";
     public const string GetAudioDevices = "get_audio_devices";
@@ -112,6 +114,7 @@ public static class IpcEvents
     public const string MixesChanged = "mixes_changed";
     public const string SonicProgress = "sonic_progress";
     public const string SettingsUpdated = "settings_updated";
+    public const string FavoritesChanged = "favorites_changed";
     public const string LogLine = "log_line";
 }
 
@@ -122,7 +125,10 @@ public sealed record FullStateHydration
     public required AppSettings Settings { get; init; }
     public IReadOnlyList<WatchedFolder> Folders { get; init; } = Array.Empty<WatchedFolder>();
     public IReadOnlyList<PlaylistSummary> Playlists { get; init; } = Array.Empty<PlaylistSummary>();
+    public IReadOnlyList<string> FavoriteTrackUris { get; init; } = Array.Empty<string>();
 }
+
+public sealed record FavoriteToggleResult(string TrackUri, bool IsFavorite, IReadOnlyList<string> FavoriteUris);
 
 public enum QueueInsertMode
 {

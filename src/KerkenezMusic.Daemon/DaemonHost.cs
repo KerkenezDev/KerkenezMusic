@@ -96,6 +96,7 @@ public sealed class DaemonHost : IDisposable
         _queuePersistence = new QueuePersistence(_paths);
         _folderStore = new FolderStore(_paths);
         _playlistStore = new CsvPlaylistStore(_paths);
+        _playlistStore.EnsureFavoritesPlaylist();
         _indexDb = new MetadataIndexDb(_paths);
         _scanner = new MetadataScanner(_indexDb);
         _coverExtractor = new CoverArtExtractor(_paths);
@@ -285,7 +286,8 @@ public sealed class DaemonHost : IDisposable
             Queue = _queue.GetSnapshot(),
             Settings = _configService.Settings.Clone(),
             Folders = folders,
-            Playlists = playlists
+            Playlists = playlists,
+            FavoriteTrackUris = _playlistStore.GetFavoriteTrackUris().ToList()
         };
     }
 
@@ -845,13 +847,13 @@ public sealed class DaemonHost : IDisposable
             case IpcCommands.AddToPlaylist:
                 var atp = Deserialize<AddToPlaylistRequest>(payload)!;
                 _playlistStore.AddTracks(atp.PlaylistName, atp.Tracks);
-                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                BroadcastPlaylistMutationEffects(atp.PlaylistName);
                 return _playlistStore.GetPlaylists();
 
             case IpcCommands.RemoveFromPlaylist:
                 var rfp = Deserialize<RemoveFromPlaylistRequest>(payload)!;
                 _playlistStore.RemoveTracks(rfp.PlaylistName, rfp.Positions);
-                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                BroadcastPlaylistMutationEffects(rfp.PlaylistName);
                 return _playlistStore.GetTracks(rfp.PlaylistName, _indexDb.GetByPath);
 
             case IpcCommands.ReorderPlaylist:
@@ -863,7 +865,7 @@ public sealed class DaemonHost : IDisposable
             case IpcCommands.DeduplicatePlaylist:
                 string dedupName = payload?.GetString() ?? "";
                 int deduped = _playlistStore.Deduplicate(dedupName);
-                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                BroadcastPlaylistMutationEffects(dedupName);
                 return deduped;
 
             case IpcCommands.SaveQueueAsPlaylist:
@@ -882,13 +884,13 @@ public sealed class DaemonHost : IDisposable
             case IpcCommands.RelinkPlaylistTrack:
                 var rel = Deserialize<RelinkTrackRequest>(payload)!;
                 _playlistStore.RelinkTrack(rel.PlaylistName, rel.Position, rel.NewPath, _indexDb.GetByPath);
-                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                BroadcastPlaylistMutationEffects(rel.PlaylistName);
                 return _playlistStore.GetTracks(rel.PlaylistName, _indexDb.GetByPath);
 
             case IpcCommands.PruneUnavailablePlaylistTracks:
                 string pruneName = payload?.GetString() ?? "";
                 int pruned = _playlistStore.PruneUnavailable(pruneName);
-                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                BroadcastPlaylistMutationEffects(pruneName);
                 return pruned;
 
             case IpcCommands.ImportM3u:
@@ -901,6 +903,18 @@ public sealed class DaemonHost : IDisposable
                 var exp = Deserialize<ExportM3uRequest>(payload)!;
                 _playlistStore.ExportM3u(exp.PlaylistName, exp.OutputPath);
                 return true;
+
+            case IpcCommands.GetFavoriteUris:
+                return _playlistStore.GetFavoriteTrackUris().ToList();
+
+            case IpcCommands.ToggleFavorite:
+                var favTrack = Deserialize<TrackRef>(payload)!;
+                var favRes = _playlistStore.ToggleFavorite(favTrack);
+                InvalidateMixCache();
+                BroadcastEvent?.Invoke(IpcEvents.FavoritesChanged, favRes.FavoriteUris);
+                BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+                BroadcastEvent?.Invoke(IpcEvents.MixesChanged, null);
+                return favRes;
 
             case IpcCommands.GetActiveLyrics:
                 var curTrack = _queue.CurrentEntry?.Track;
@@ -1184,6 +1198,17 @@ public sealed class DaemonHost : IDisposable
         InvalidateMixCache();
     }
 
+    private void BroadcastPlaylistMutationEffects(string playlistName)
+    {
+        BroadcastEvent?.Invoke(IpcEvents.LibraryChanged, null);
+        if (CsvPlaylistStore.IsFavoritesPlaylist(playlistName))
+        {
+            InvalidateMixCache();
+            BroadcastEvent?.Invoke(IpcEvents.FavoritesChanged, _playlistStore.GetFavoriteTrackUris().ToList());
+            BroadcastEvent?.Invoke(IpcEvents.MixesChanged, null);
+        }
+    }
+
     private void InvalidateMixCache()
     {
         lock (_mixCacheLock)
@@ -1217,6 +1242,7 @@ public sealed class DaemonHost : IDisposable
             TrackEdges = _listeningDb.GetTrackCoOccurrences(),
             ArtistEdges = _listeningDb.GetArtistCoOccurrences(),
             SonicFeatures = _indexDb.GetAllSonicFeatures(),
+            FavoriteTrackUris = _playlistStore.GetFavoriteTrackUris(),
             TotalPlayEvents = _listeningDb.GetTotalEventCount(),
             IsSonicAnalysisRunning = _sonicAnalyzer.IsRunning
         };

@@ -27,6 +27,7 @@ public sealed class QueueRowVm : INotifyPropertyChanged
     private static readonly Brush NormalFg = new SolidColorBrush(Color.FromRgb(0xF4, 0xF5, 0xF9));
 
     private ImageSource? _thumbnail;
+    private bool _isFavorite;
 
     public int Index { get; init; }
     public required QueueEntry Entry { get; init; }
@@ -37,6 +38,21 @@ public sealed class QueueRowVm : INotifyPropertyChanged
     public Brush ActiveRowBg => IsCurrent ? ActiveBg : Brushes.Transparent;
     public Brush TitleBrush => IsCurrent ? ActiveFg : NormalFg;
     public FontWeight TitleWeight => IsCurrent ? FontWeights.Bold : FontWeights.Normal;
+    public string FavoriteTooltip => _isFavorite ? Lang.T(StringKeys.FavoriteRemoveTooltip) : Lang.T(StringKeys.FavoriteAddTooltip);
+
+    public bool IsFavorite
+    {
+        get => _isFavorite;
+        set
+        {
+            if (_isFavorite != value)
+            {
+                _isFavorite = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsFavorite)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FavoriteTooltip)));
+            }
+        }
+    }
 
     public ImageSource? Thumbnail
     {
@@ -94,6 +110,7 @@ public partial class QueuePanelControl : UserControl
     private string? _lastActiveEntryId;
     private int _lastCurrentIndex = -1;
     private bool _lastIsShuffled;
+    private HashSet<string> _favoriteUris = new(StringComparer.OrdinalIgnoreCase);
 
     public FontFamily IconFont { get; } = IconFontHelper.GetIconFontFamily();
 
@@ -107,6 +124,7 @@ public partial class QueuePanelControl : UserControl
     public event Action? ClearUpcomingRequested;
     public event Action<bool>? AutoRadioToggled;
     public event Action<TrackRef>? StartRadioRequested;
+    public event Action<TrackRef>? ToggleFavoriteRequested;
 
     public QueuePanelControl()
     {
@@ -145,6 +163,15 @@ public partial class QueuePanelControl : UserControl
         ToggleAutoRadio.IsChecked = enabled;
     }
 
+    public void SetFavoriteUris(IReadOnlySet<string> favoriteUris)
+    {
+        _favoriteUris = new HashSet<string>(favoriteUris, StringComparer.OrdinalIgnoreCase);
+        foreach (var row in _rows)
+        {
+            row.IsFavorite = _favoriteUris.Contains(row.Entry.Track.TrackUri);
+        }
+    }
+
     public void UpdateQueue(QueueStateSnapshot snapshot)
     {
         if (_isDragging || _isSettlingDrop)
@@ -181,6 +208,7 @@ public partial class QueuePanelControl : UserControl
                 Index = i,
                 Entry = entry,
                 IsCurrent = i == snapshot.CurrentIndex,
+                IsFavorite = _favoriteUris.Contains(entry.Track.TrackUri),
                 Thumbnail = _thumbCache?.TryGetCached(entry.Track.TrackUri)
             });
         }
@@ -241,8 +269,17 @@ public partial class QueuePanelControl : UserControl
     private void QueueList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (_isDragging || _isSettlingDrop) return;
-        if (QueueList.SelectedItem is QueueRowVm vm)
+        if (FindVisualParent<ButtonBase>(e.OriginalSource as DependencyObject) != null) return;
+
+        var container = FindVisualParent<ListBoxItem>(e.OriginalSource as DependencyObject);
+        var vm = container?.DataContext as QueueRowVm ?? QueueList.SelectedItem as QueueRowVm;
+        if (vm != null)
+        {
+            container ??= QueueList.ItemContainerGenerator.ContainerFromItem(vm) as ListBoxItem;
+            if (container != null)
+                RowPulseHelper.TriggerPlaybackConfirmPulse(container, e.GetPosition(container));
             JumpToIndexRequested?.Invoke(vm.Index);
+        }
     }
 
     private void QueueList_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -285,7 +322,7 @@ public partial class QueuePanelControl : UserControl
         if (_isSettlingDrop) return;
 
         var src = e.OriginalSource as DependencyObject;
-        if (src == null || FindVisualParent<ScrollBar>(src) != null)
+        if (src == null || FindVisualParent<ScrollBar>(src) != null || FindVisualParent<ButtonBase>(src) != null)
             return;
 
         var item = FindVisualParent<ListBoxItem>(src);
@@ -455,6 +492,7 @@ public partial class QueuePanelControl : UserControl
         DragGhostScale.BeginAnimation(ScaleTransform.ScaleYProperty, liftAnim);
 
         _isDragging = true;
+        OverscrollBehavior.SetIsSuppressed(QueueList, true);
         _lastRenderTick = Environment.TickCount64;
         UpdateSiblingTransforms(animate: false);
 
@@ -611,6 +649,7 @@ public partial class QueuePanelControl : UserControl
     {
         CompositionTarget.Rendering -= OnDragRenderFrame;
         _isDragging = false;
+        OverscrollBehavior.SetIsSuppressed(QueueList, false);
         _isPointerDownOnRow = false;
         QueueList.ClearValue(CursorProperty);
         if (QueueList.IsMouseCaptured) QueueList.ReleaseMouseCapture();
@@ -669,6 +708,7 @@ public partial class QueuePanelControl : UserControl
                         Index = i,
                         Entry = entry,
                         IsCurrent = currentEntryId != null && entry.EntryId == currentEntryId,
+                        IsFavorite = _favoriteUris.Contains(entry.Track.TrackUri),
                         Thumbnail = _thumbCache?.TryGetCached(entry.Track.TrackUri) ?? existingThumb
                     });
                 }
@@ -702,6 +742,7 @@ public partial class QueuePanelControl : UserControl
 
         CompositionTarget.Rendering -= OnDragRenderFrame;
         _isDragging = false;
+        OverscrollBehavior.SetIsSuppressed(QueueList, false);
         _isPointerDownOnRow = false;
         _deferredDeselectRow = null;
         QueueList.ClearValue(CursorProperty);
@@ -751,7 +792,7 @@ public partial class QueuePanelControl : UserControl
         _containerTargetOffsetY.Clear();
     }
 
-    private static T? FindVisualParent<T>(DependencyObject current) where T : DependencyObject
+    private static T? FindVisualParent<T>(DependencyObject? current) where T : DependencyObject
     {
         while (current != null)
         {
@@ -804,11 +845,38 @@ public partial class QueuePanelControl : UserControl
         startRadio.Click += (_, _) => StartRadioRequested?.Invoke(seedTrack);
         QueueContextMenu.Items.Add(startRadio);
 
+        var selectedTracks = sel.Select(s => s.Entry.Track).ToList();
+        bool allFavorited = selectedTracks.All(t => _favoriteUris.Contains(t.TrackUri));
+        var favItem = new MenuItem
+        {
+            Header = allFavorited
+                ? Lang.T(StringKeys.CtxRemoveFromFavorites)
+                : Lang.T(StringKeys.CtxAddToFavorites)
+        };
+        favItem.Click += (_, _) =>
+        {
+            foreach (var t in selectedTracks)
+            {
+                bool isFav = _favoriteUris.Contains(t.TrackUri);
+                if (allFavorited || !isFav)
+                    ToggleFavoriteRequested?.Invoke(t);
+            }
+        };
+        QueueContextMenu.Items.Add(favItem);
+
         string groupId = sel[0].Entry.SourceGroupId;
         var rmSource = new MenuItem { Header = $"{Lang.T(StringKeys.QueueRemoveSource)} ({sel[0].Entry.SourceLabel})" };
         rmSource.Click += (_, _) => RemoveSourceGroupRequested?.Invoke(groupId);
         QueueContextMenu.Items.Add(new Separator());
         QueueContextMenu.Items.Add(rmSource);
+    }
+
+    private void QueueRowFavorite_Clicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: QueueRowVm vm })
+        {
+            ToggleFavoriteRequested?.Invoke(vm.Entry.Track);
+        }
     }
 
     private void ToggleAutoRadio_Click(object sender, RoutedEventArgs e)

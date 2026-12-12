@@ -28,11 +28,6 @@ public partial class TopBarControl : UserControl
     public event Action? SaveMixPlaylistClicked;
     public event Action? ToggleQueueClicked;
 
-    public event Action? SelPlayNextClicked;
-    public event Action? SelAppendClicked;
-    public event Action? SelAddToPlaylistClicked;
-    public event Action? SelRemoveClicked;
-
     public string SearchQuery => TxtSearch.Text.Trim();
     public bool IsAllLocalSearch => BtnAllLocal.IsChecked == true;
     public TrackSortField SelectedSortField => (TrackSortField)Math.Max(0, CmbSort.SelectedIndex);
@@ -73,10 +68,6 @@ public partial class TopBarControl : UserControl
         BtnMixQueue.Content = Lang.T(StringKeys.TopMixIntoQueue);
         BtnSaveMixPlaylist.Content = Lang.T(StringKeys.MixesSaveAsPlaylist);
         BtnToggleQueue.ToolTip = Lang.T(StringKeys.TopQueueToggle);
-        BtnSelPlayNext.Content = Lang.T(StringKeys.CtxPlayNext);
-        BtnSelAppend.Content = Lang.T(StringKeys.CtxAppendToQueue);
-        BtnSelAddToPlaylist.Content = Lang.T(StringKeys.CtxAddToPlaylist);
-        BtnSelRemove.Content = Lang.T(StringKeys.CtxRemoveFromPlaylist);
     }
 
     public void SetHeader(string title, string subtitle = "", bool showQuickActions = true, bool showSaveMixButton = false)
@@ -85,18 +76,6 @@ public partial class TopBarControl : UserControl
         TxtSubtitle.Text = subtitle;
         PanelQuickActions.Visibility = showQuickActions ? Visibility.Visible : Visibility.Collapsed;
         BtnSaveMixPlaylist.Visibility = showQuickActions && showSaveMixButton ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    public void UpdateSelectionBar(int selectedCount, bool isCustomPlaylist)
-    {
-        if (selectedCount <= 0)
-        {
-            SelectionBar.Visibility = Visibility.Collapsed;
-            return;
-        }
-        SelectionBar.Visibility = Visibility.Visible;
-        TxtSelectionCount.Text = Lang.Format(StringKeys.TopSelectedCount, selectedCount);
-        BtnSelRemove.Visibility = isCustomPlaylist ? Visibility.Visible : Visibility.Collapsed;
     }
 
     public void FocusSearchBox()
@@ -132,9 +111,4 @@ public partial class TopBarControl : UserControl
     private void BtnMixQueue_Click(object sender, RoutedEventArgs e) => MixIntoQueueClicked?.Invoke();
     private void BtnSaveMixPlaylist_Click(object sender, RoutedEventArgs e) => SaveMixPlaylistClicked?.Invoke();
     private void BtnToggleQueue_Click(object sender, RoutedEventArgs e) => ToggleQueueClicked?.Invoke();
-
-    private void BtnSelPlayNext_Click(object sender, RoutedEventArgs e) => SelPlayNextClicked?.Invoke();
-    private void BtnSelAppend_Click(object sender, RoutedEventArgs e) => SelAppendClicked?.Invoke();
-    private void BtnSelAddToPlaylist_Click(object sender, RoutedEventArgs e) => SelAddToPlaylistClicked?.Invoke();
-    private void BtnSelRemove_Click(object sender, RoutedEventArgs e) => SelRemoveClicked?.Invoke();
 }

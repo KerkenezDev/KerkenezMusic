@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:theme="clr-namespace:KerkenezMusic.UI.Theme">
 
     <!-- Base & Outer Chrome Hierarchy (translucent layers let live cover radial gradient flow across entire window while outer panels stay subtly darker) -->
     <SolidColorBrush x:Key="WindowBaseBgBrush" Color="#101015" />
@@ -124,8 +125,15 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="7">
+                        <Grid>
+                            <Border x:Name="RevealBd"
+                                    CornerRadius="7"
+                                    BorderThickness="1"
+                                    IsHitTestVisible="False"
+                                    theme:FluentRevealBehavior.IsRevealTarget="True" />
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -353,8 +361,8 @@
 
     <Style TargetType="ComboBox">
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
-        <Setter Property="Background" Value="#E0191B24" />
-        <Setter Property="BorderBrush" Value="#26FFFFFF" />
+        <Setter Property="Background" Value="#1EFFFFFF" />
+        <Setter Property="BorderBrush" Value="{StaticResource HairlineBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="10,5,28,5" />
         <Setter Property="FontFamily" Value="Segoe UI" />
@@ -374,7 +382,7 @@
                             <ToggleButton.Template>
                                 <ControlTemplate TargetType="ToggleButton">
                                     <Border x:Name="Bd"
-                                            Background="#E01A1C26"
+                                            Background="#1EFFFFFF"
                                             BorderBrush="#24FFFFFF"
                                             BorderThickness="1"
                                             CornerRadius="7">
@@ -387,8 +395,8 @@
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Bd" Property="Background" Value="#F0232634" />
-                                            <Setter TargetName="Bd" Property="BorderBrush" Value="#3CFFFFFF" />
+                                            <Setter TargetName="Bd" Property="Background" Value="#2CFFFFFF" />
+                                            <Setter TargetName="Bd" Property="BorderBrush" Value="#38FFFFFF" />
                                         </Trigger>
                                         <Trigger Property="IsChecked" Value="True">
                                             <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
@@ -417,7 +425,7 @@
                             <Border x:Name="DropDownBorder"
                                     MinWidth="{TemplateBinding ActualWidth}"
                                     MaxHeight="{TemplateBinding MaxDropDownHeight}"
-                                    Background="#F8171822"
+                                    Background="#EC12131B"
                                     BorderBrush="#2CFFFFFF"
                                     BorderThickness="1"
                                     CornerRadius="8"
@@ -436,27 +444,54 @@
         </Setter>
     </Style>
 
-    <!-- Slim Dark ScrollBar -->
+    <!-- Slim Dark ScrollBar with Animated Thumb Transitions -->
     <Style TargetType="ScrollBar">
         <Setter Property="Width" Value="8" />
         <Setter Property="MinWidth" Value="8" />
         <Setter Property="Background" Value="Transparent" />
+        <Setter Property="theme:AnimatedScrollBarBehavior.IsEnabled" Value="True" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ScrollBar">
                     <Grid Background="Transparent">
                         <Track x:Name="PART_Track" IsDirectionReversed="True">
                             <Track.Thumb>
-                                <Thumb>
+                                <Thumb x:Name="PART_Thumb" Cursor="Hand">
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
-                                            <Border Background="#38FFFFFF" CornerRadius="4" Margin="1,0" />
+                                            <Border Background="Transparent" />
                                         </ControlTemplate>
                                     </Thumb.Template>
                                 </Thumb>
                             </Track.Thumb>
                         </Track>
+                        <Canvas x:Name="PART_ThumbOverlay" IsHitTestVisible="False" ClipToBounds="True">
+                            <Border x:Name="PART_AnimatedThumb"
+                                    Width="6"
+                                    Canvas.Left="1"
+                                    CornerRadius="3"
+                                    Background="#38FFFFFF">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="PART_ThumbTranslate" Y="0" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Canvas>
                     </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Orientation" Value="Horizontal">
+                            <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False" />
+                            <Setter TargetName="PART_AnimatedThumb" Property="Width" Value="NaN" />
+                            <Setter TargetName="PART_AnimatedThumb" Property="Height" Value="6" />
+                            <Setter TargetName="PART_AnimatedThumb" Property="Canvas.Left" Value="0" />
+                            <Setter TargetName="PART_AnimatedThumb" Property="Canvas.Top" Value="1" />
+                        </Trigger>
+                        <Trigger SourceName="PART_Thumb" Property="IsMouseOver" Value="True">
+                            <Setter TargetName="PART_AnimatedThumb" Property="Background" Value="#5CFFFFFF" />
+                        </Trigger>
+                        <Trigger SourceName="PART_Thumb" Property="IsDragging" Value="True">
+                            <Setter TargetName="PART_AnimatedThumb" Property="Background" Value="#82FFFFFF" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

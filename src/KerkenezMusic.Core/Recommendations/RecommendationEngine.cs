@@ -14,6 +14,8 @@ public sealed record RecommendationContext
     public IReadOnlyList<CoOccurrenceEdge> ArtistEdges { get; init; } = Array.Empty<CoOccurrenceEdge>();
     public IReadOnlyDictionary<string, TrackSonicFeatures> SonicFeatures { get; init; } =
         new Dictionary<string, TrackSonicFeatures>(StringComparer.OrdinalIgnoreCase);
+    public IReadOnlySet<string> FavoriteTrackUris { get; init; } =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     public int TotalPlayEvents { get; init; }
     public bool IsSonicAnalysisRunning { get; init; }
 }
@@ -33,6 +35,7 @@ public static class RecommendationEngine
         public TrackSonicFeatures? Sonic { get; init; }
         public Dictionary<string, double> TrackNeighbors { get; } = new(StringComparer.OrdinalIgnoreCase);
         public double AffinityScore { get; init; }
+        public bool IsFavorite { get; init; }
     }
 
     private sealed class GraphData
@@ -135,7 +138,7 @@ public static class RecommendationEngine
         }
 
         if (seedNodes.Count == 0)
-            seedNodes = graph.Nodes.OrderByDescending(n => n.AffinityScore).Take(3).ToList();
+            seedNodes = graph.Nodes.OrderByDescending(n => n.IsFavorite).ThenByDescending(n => n.AffinityScore).Take(3).ToList();
 
         var seedSet = seedNodes.Select(s => s.Track.TrackUri).ToHashSet(StringComparer.OrdinalIgnoreCase);
         int targetCount = Math.Clamp(request.Count, 1, 60);
@@ -158,8 +161,9 @@ public static class RecommendationEngine
             }
             double meanSim = simSum / Math.Max(1, seedNodes.Count);
             double affinityFactor = Math.Clamp(node.AffinityScore * 0.08, -0.35, 0.45);
+            double favBoost = node.IsFavorite ? 0.18 : 0.0;
             double jitter = (rng.NextDouble() - 0.5) * 0.14;
-            double score = (0.60 * maxSim) + (0.40 * meanSim) + affinityFactor + jitter;
+            double score = (0.60 * maxSim) + (0.40 * meanSim) + affinityFactor + favBoost + jitter;
 
             scored.Add((node, score));
         }
@@ -235,6 +239,38 @@ public static class RecommendationEngine
     {
         var byUri = new Dictionary<string, TrackNode>(StringComparer.OrdinalIgnoreCase);
 
+        var favoriteUris = new HashSet<string>(ctx.FavoriteTrackUris, StringComparer.OrdinalIgnoreCase);
+        if (ctx.PlaylistTracks.TryGetValue(CsvPlaylistStore.FavoritesPlaylistName, out var favPlaylistTracks))
+        {
+            foreach (var ft in favPlaylistTracks)
+            {
+                if (!string.IsNullOrWhiteSpace(ft.TrackUri))
+                    favoriteUris.Add(ft.TrackUri);
+            }
+        }
+
+        var favArtistCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var favGenreCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var countedFavUris = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void CollectFavoriteTaste(TrackRef tr)
+        {
+            if (string.IsNullOrWhiteSpace(tr.TrackUri) || !favoriteUris.Contains(tr.TrackUri) || !countedFavUris.Add(tr.TrackUri))
+                return;
+            foreach (string a in LibraryCatalogAggregator.ParseArtists(tr))
+                favArtistCounts[a] = favArtistCounts.GetValueOrDefault(a) + 1;
+            foreach (string g in LibraryCatalogAggregator.ParseGenres(tr.Genre))
+                favGenreCounts[g] = favGenreCounts.GetValueOrDefault(g) + 1;
+        }
+
+        foreach (var (track, _) in ctx.IndexedTracks)
+            CollectFavoriteTaste(track);
+        foreach (var (_, tracks) in ctx.PlaylistTracks)
+        {
+            foreach (var tr in tracks)
+                CollectFavoriteTaste(tr);
+        }
+
         void EnsureNode(TrackRef tr, string? folderId, string? playlistName)
         {
             if (string.IsNullOrWhiteSpace(tr.TrackUri)) return;
@@ -242,6 +278,9 @@ public static class RecommendationEngine
             {
                 ctx.TrackStats.TryGetValue(tr.TrackUri, out var stats);
                 ctx.SonicFeatures.TryGetValue(tr.TrackUri, out var sonic);
+                var artists = LibraryCatalogAggregator.ParseArtists(tr);
+                var genres = LibraryCatalogAggregator.ParseGenres(tr.Genre);
+                bool isFav = favoriteUris.Contains(tr.TrackUri);
 
                 double baseAff = 0.0;
                 if (stats != null)
@@ -249,14 +288,28 @@ public static class RecommendationEngine
                     baseAff = stats.WeightedAffinity - (stats.EarlySkipCount * 0.15);
                 }
 
+                if (isFav)
+                {
+                    baseAff = Math.Max(baseAff + 2.5, 1.5 - ((stats?.EarlySkipCount ?? 0) * 0.15));
+                }
+                else if (favoriteUris.Count > 0)
+                {
+                    int artistHits = 0;
+                    foreach (string a in artists) artistHits += favArtistCounts.GetValueOrDefault(a);
+                    int genreHits = 0;
+                    foreach (string g in genres) genreHits += favGenreCounts.GetValueOrDefault(g);
+                    baseAff += Math.Min(0.35, (artistHits * 0.18) + (genreHits * 0.08));
+                }
+
                 node = new TrackNode
                 {
                     Track = tr,
-                    Artists = LibraryCatalogAggregator.ParseArtists(tr),
-                    Genres = LibraryCatalogAggregator.ParseGenres(tr.Genre),
+                    Artists = artists,
+                    Genres = genres,
                     Stats = stats,
                     Sonic = sonic,
-                    AffinityScore = baseAff
+                    AffinityScore = baseAff,
+                    IsFavorite = isFav
                 };
                 byUri[tr.TrackUri] = node;
             }
@@ -354,7 +407,7 @@ public static class RecommendationEngine
         double genreJaccard = ComputeJaccard(a.Genres, b.Genres);
         priorSim += 0.38 * genreJaccard;
 
-        if (SharesAnyIgnoreCase(a.PlaylistNames, b.PlaylistNames))
+        if (SharesNonFavoritesPlaylist(a.PlaylistNames, b.PlaylistNames))
             priorSim += 0.25;
         if (SharesAnyIgnoreCase(a.FolderIds, b.FolderIds))
             priorSim += 0.16;
@@ -412,8 +465,9 @@ public static class RecommendationEngine
             double bucketScore = node.Stats?.GetBucketScore(bucket) ?? 0.0;
             double coldMoodBias = ComputeColdTimeMoodBias(node, bucket);
             double globalAff = node.AffinityScore * 0.25;
+            double favBoost = node.IsFavorite ? 0.65 : 0.0;
             double jitter = (rng.NextDouble() - 0.5) * 0.45;
-            scored.Add((node, (bucketScore * 1.45) + coldMoodBias + globalAff + jitter));
+            scored.Add((node, (bucketScore * 1.45) + coldMoodBias + globalAff + favBoost + jitter));
         }
 
         scored.Sort((a, b) => b.Score.CompareTo(a.Score));
@@ -566,6 +620,7 @@ public static class RecommendationEngine
                 .OrderByDescending(n =>
                     (0.58 * ComputeSimilarity(n, cluster.Medoid, graph.ArtistNeighbors)) +
                     (0.26 * Math.Clamp(n.AffinityScore * 0.12, -0.4, 0.6)) +
+                    (n.IsFavorite ? 0.20 : 0.0) +
                     (rng.NextDouble() * 0.16))
                 .ToList();
 
@@ -615,7 +670,8 @@ public static class RecommendationEngine
 
         foreach (var node in graph.Nodes)
         {
-            if ((node.Stats?.EarlySkipCount ?? 0) > (node.Stats?.CompleteCount ?? 0) + 2)
+            int skipGrace = node.IsFavorite ? 5 : 2;
+            if ((node.Stats?.EarlySkipCount ?? 0) > (node.Stats?.CompleteCount ?? 0) + skipGrace)
                 continue;
 
             double ageDays = node.Stats?.LastPlayedUtc is { } lp
@@ -626,6 +682,8 @@ public static class RecommendationEngine
             double qualityScore = node.Stats != null && node.Stats.CompleteCount > 0
                 ? 0.60 + Math.Min(0.40, node.Stats.WeightedAffinity * 0.08)
                 : 0.35;
+            if (node.IsFavorite)
+                qualityScore = Math.Min(1.25, qualityScore + 0.35);
 
             // Strongly prefer completed favorites unplayed for >=14 days over recently played songs
             double recencyPenalty = ageDays < 3.0 ? -0.75 : (ageDays < 14.0 ? -0.25 : 0.0);
@@ -806,7 +864,7 @@ public static class RecommendationEngine
         foreach (var n in graph.Nodes)
         {
             if (n.Stats is { PlayCount: > 0 }) learnedCount++;
-            double weight = 1.0 + Math.Max(0.0, n.AffinityScore);
+            double weight = 1.0 + Math.Max(0.0, n.AffinityScore) + (n.IsFavorite ? 2.0 : 0.0);
 
             foreach (string a in n.Artists)
                 artistScores[a] = artistScores.GetValueOrDefault(a) + weight;
@@ -871,6 +929,20 @@ public static class RecommendationEngine
         if (artists.Count > 0) parts.Add(string.Join(", ", artists));
         if (!string.IsNullOrWhiteSpace(tag1)) parts.Add(tag1);
         return parts.Count > 0 ? string.Join(" · ", parts) : fallback;
+    }
+
+    private static bool SharesNonFavoritesPlaylist(IReadOnlyCollection<string> a, IReadOnlyCollection<string> b)
+    {
+        if (a.Count == 0 || b.Count == 0) return false;
+        foreach (string item in a)
+        {
+            if (!CsvPlaylistStore.IsFavoritesPlaylist(item) &&
+                b.Contains(item, StringComparer.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static bool SharesAnyIgnoreCase(IReadOnlyCollection<string> a, IReadOnlyCollection<string> b)

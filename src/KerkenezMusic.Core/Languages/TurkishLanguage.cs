@@ -29,6 +29,10 @@ public sealed class TurkishLanguage : BaseLanguage
         Set(StringKeys.TopMixIntoQueue, "Kuyruğa Karıştır");
         Set(StringKeys.TopQueueToggle, "Kuyruk (Ctrl+Q)");
         Set(StringKeys.TopSelectedCount, "{0} seçili");
+        Set(StringKeys.SelectionClearTooltip, "Seçimi temizle");
+        Set(StringKeys.PlaylistFavorites, "Favoriler");
+        Set(StringKeys.FavoriteAddTooltip, "Favorilere Ekle");
+        Set(StringKeys.FavoriteRemoveTooltip, "Favorilerden Çıkar");
 
         Set(StringKeys.SortTrackNumber, "Parça No");
         Set(StringKeys.SortTitle, "Başlık");
@@ -74,6 +78,8 @@ public sealed class TurkishLanguage : BaseLanguage
         Set(StringKeys.CtxMixAndShuffle, "Kuyruğa Karıştır ve Çal");
         Set(StringKeys.CtxStartRadio, "Radyo Başlat");
         Set(StringKeys.CtxAddToPlaylist, "Çalma Listesine Ekle");
+        Set(StringKeys.CtxAddToFavorites, "Favorilere Ekle");
+        Set(StringKeys.CtxRemoveFromFavorites, "Favorilerden Çıkar");
         Set(StringKeys.CtxSaveFolderAsPlaylist, "Klasörü Çalma Listesi Olarak Kaydet");
         Set(StringKeys.CtxRemoveFromPlaylist, "Çalma Listesinden Kaldır");
         Set(StringKeys.CtxDeduplicate, "Yinelenenleri Kaldır");

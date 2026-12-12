@@ -8,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using KerkenezMusic.Core.Ipc;
 using KerkenezMusic.Core.Languages;
+using KerkenezMusic.Core.Library;
 using KerkenezMusic.Core.Models;
 using KerkenezMusic.Core.Navigation;
 using KerkenezMusic.Core.Services;
@@ -43,6 +44,7 @@ public partial class MainWindow
     private IReadOnlyList<GeneratedMix> _loadedMixes = Array.Empty<GeneratedMix>();
     private IReadOnlyList<TrackRef> _loadedViewTracks = Array.Empty<TrackRef>();
     private IReadOnlyList<int> _loadedViewPositions = Array.Empty<int>();
+    private HashSet<string> _favoriteUris = new(StringComparer.OrdinalIgnoreCase);
     private bool _chromeInitialized;
 
     private void EnsureChromeInitialized()
@@ -111,6 +113,7 @@ public partial class MainWindow
         _browseView.AddToExistingPlaylistRequested += async (name, tracks) =>
             await _ipc.SendAsync<List<PlaylistSummary>>(IpcCommands.AddToPlaylist, new AddToPlaylistRequest(name, tracks));
         _browseView.AddToNewPlaylistRequested += async tracks => await CreateNewPlaylistInteractiveAsync(tracks);
+        _browseView.ToggleFavoriteRequested += async track => await ToggleFavoriteAsync(track);
 
         // Bottom player bar
         _bottomBar.PlayPauseClicked += async () => await _ipc.SendAsync<PlaybackStateSnapshot>(IpcCommands.PlayPause);
@@ -121,6 +124,11 @@ public partial class MainWindow
         _bottomBar.SeekCommitted += ms => _ = RequestSeekAsync(ms);
         _bottomBar.VolumeChangedRequested += async vol => await _ipc.SendAsync(IpcCommands.SetVolume, vol);
         _bottomBar.MuteClicked += async () => await _ipc.SendAsync(IpcCommands.SetMute, !_playback.IsMuted);
+        _bottomBar.FavoriteClicked += async () =>
+        {
+            var cur = _playback.CurrentEntry?.Track;
+            if (cur != null) await ToggleFavoriteAsync(cur);
+        };
         _bottomBar.QueueToggleClicked += () => SetQueuePanelVisible(!_isQueueVisible);
         _bottomBar.ExpandToggleClicked += ToggleExpandedNowPlaying;
 
@@ -140,26 +148,9 @@ public partial class MainWindow
             if (_activeMix != null)
                 await SaveMixAsPlaylistInteractiveAsync(_activeMix);
         };
-        _topBar.SelPlayNextClicked += async () => await EnqueueSelectionAsync(QueueInsertMode.PlayNext);
-        _topBar.SelAppendClicked += async () => await EnqueueSelectionAsync(QueueInsertMode.Append);
-        _topBar.SelAddToPlaylistClicked += async () =>
-        {
-            var sel = _trackListView.GetSelectedTracks();
-            if (sel.Count > 0) await CreateNewPlaylistInteractiveAsync(sel);
-        };
-        _topBar.SelRemoveClicked += async () =>
-        {
-            if (_activePlaylist == null) return;
-            var pos = _trackListView.GetSelectedPlaylistPositions();
-            if (pos.Count > 0)
-            {
-                await _ipc.SendAsync<List<PlaylistTrackItem>>(IpcCommands.RemoveFromPlaylist, new RemoveFromPlaylistRequest(_activePlaylist.Name, pos));
-                await OpenPlaylistViewAsync(_activePlaylist);
-            }
-        };
 
         // TrackListView
-        _trackListView.SelectionCountChanged += cnt => _topBar.UpdateSelectionBar(cnt, _activePlaylist != null);
+        _trackListView.ToggleFavoriteRequested += async track => await ToggleFavoriteAsync(track);
         _trackListView.PlayRequestedAt += async (idx, tracks) => await EnqueueTracksAsync(tracks, QueueInsertMode.PlayNow, idx);
         _trackListView.PlayNextRequested += async tracks => await EnqueueTracksAsync(tracks, QueueInsertMode.PlayNext, 0);
         _trackListView.AppendRequested += async tracks => await EnqueueTracksAsync(tracks, QueueInsertMode.Append, 0);
@@ -245,6 +236,7 @@ public partial class MainWindow
         _queuePanel.AutoRadioToggled += async enabled => await _ipc.SendAsync<bool>(IpcCommands.SetAutoRadio, enabled);
         _queuePanel.StartRadioRequested += async tr =>
             await StartRadioInteractiveAsync(new[] { tr.TrackUri }, tr.DisplayTitle, "Track");
+        _queuePanel.ToggleFavoriteRequested += async tr => await ToggleFavoriteAsync(tr);
         _queuePanel.SaveQueueAsPlaylistRequested += async () =>
         {
             var dlg = new TextInputDialog(Lang.T(StringKeys.QueueSaveAsPlaylist), Lang.T(StringKeys.PromptPlaylistNameLabel), "Queue Mix") { Owner = this };
@@ -256,11 +248,13 @@ public partial class MainWindow
     partial void OnStateHydrated(FullStateHydration h)
     {
         EnsureChromeInitialized();
+        _favoriteUris = new HashSet<string>(h.FavoriteTrackUris ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
         _trackListView.SetAvailablePlaylists(_playlists);
         _browseView.SetAvailableSources(_folders, _playlists);
         _bottomBar.UpdateState(_playback);
         _queuePanel.UpdateQueue(_queue);
         _queuePanel.UpdateAutoRadioState(_settings.AutoRadioOnQueueEnd);
+        ApplyFavoritesToAllViews();
 
         _ = RestoreStartupSourceAsync();
     }
@@ -361,6 +355,7 @@ public partial class MainWindow
         {
             case IpcEvents.PlaybackChanged:
                 _bottomBar.UpdateState(_playback);
+                UpdateBottomBarFavoriteState();
                 _expandedView?.UpdateState(_playback, _isExpanded);
                 break;
 
@@ -408,6 +403,53 @@ public partial class MainWindow
                 bool isRunning = payload.Value.TryGetProperty("isRunning", out var rEl) && rEl.GetBoolean();
                 _mixesHubView.UpdateSonicProgress(analyzed, total, isRunning);
                 break;
+
+            case IpcEvents.FavoritesChanged when payload.HasValue:
+                var favList = payload.Value.Deserialize<List<string>>(IpcJson.Options) ?? new List<string>();
+                _favoriteUris = new HashSet<string>(favList, StringComparer.OrdinalIgnoreCase);
+                ApplyFavoritesToAllViews();
+                break;
+        }
+    }
+
+    private void ApplyFavoritesToAllViews()
+    {
+        if (!_chromeInitialized) return;
+        _trackListView.SetFavoriteUris(_favoriteUris);
+        _browseView.SetFavoriteUris(_favoriteUris);
+        _queuePanel.SetFavoriteUris(_favoriteUris);
+        UpdateBottomBarFavoriteState();
+    }
+
+    private void UpdateBottomBarFavoriteState()
+    {
+        var track = _playback.CurrentEntry?.Track;
+        bool hasTrack = track != null && !string.IsNullOrWhiteSpace(track.TrackUri);
+        bool isFav = hasTrack && _favoriteUris.Contains(track!.TrackUri);
+        _bottomBar.UpdateFavoriteState(isFav, hasTrack, track?.TrackUri);
+    }
+
+    private async Task ToggleFavoriteAsync(TrackRef track)
+    {
+        if (string.IsNullOrWhiteSpace(track.TrackUri)) return;
+
+        // Optimistic UI update for zero-latency heart animation
+        if (!_favoriteUris.Add(track.TrackUri))
+            _favoriteUris.Remove(track.TrackUri);
+        ApplyFavoritesToAllViews();
+
+        try
+        {
+            var res = await _ipc.SendAsync<FavoriteToggleResult>(IpcCommands.ToggleFavorite, track);
+            if (res?.FavoriteUris != null)
+            {
+                _favoriteUris = new HashSet<string>(res.FavoriteUris, StringComparer.OrdinalIgnoreCase);
+                ApplyFavoritesToAllViews();
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn("MainWindow", $"ToggleFavorite failed: {ex.Message}");
         }
     }
 
@@ -450,7 +492,10 @@ public partial class MainWindow
         var items = await _ipc.SendAsync<List<PlaylistTrackItem>>(IpcCommands.GetPlaylistTracks, playlist.Name) ?? new();
         _loadedViewTracks = items.Select(i => i.Track).ToList();
         _loadedViewPositions = items.Select(i => i.Position).ToList();
-        _topBar.SetHeader(playlist.Name, $"{items.Count} tracks", showQuickActions: true);
+        string displayName = CsvPlaylistStore.IsFavoritesPlaylist(playlist.Name)
+            ? Lang.T(StringKeys.PlaylistFavorites)
+            : playlist.Name;
+        _topBar.SetHeader(displayName, $"{items.Count} tracks", showQuickActions: true);
         ApplyFilterAndSortToCurrentTracks();
     }
 
@@ -787,12 +832,6 @@ public partial class MainWindow
     {
         var tracks = _trackListView.GetAllTracks();
         await EnqueueTracksAsync(tracks, mode, startIndex);
-    }
-
-    private async Task EnqueueSelectionAsync(QueueInsertMode mode)
-    {
-        var tracks = _trackListView.GetSelectedTracks();
-        await EnqueueTracksAsync(tracks, mode, 0);
     }
 
     private async Task EnqueueTracksAsync(IReadOnlyList<TrackRef> tracks, QueueInsertMode mode, int startIndex)

@@ -80,14 +80,28 @@ public sealed class DaemonAndLocalizationTests : IDisposable
         using var writer = new StreamWriter(client, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
         using var reader = new StreamReader(client, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
 
+        static async Task<IpcEnvelope> ReadResponseAsync(StreamReader r, string expectedId, List<string>? seenEvents = null)
+        {
+            while (true)
+            {
+                string? msgLine = await r.ReadLineAsync();
+                Assert.False(string.IsNullOrWhiteSpace(msgLine));
+                var env = JsonSerializer.Deserialize<IpcEnvelope>(msgLine!, IpcJson.Options)!;
+                if (string.Equals(env.Kind, "event", StringComparison.OrdinalIgnoreCase))
+                {
+                    seenEvents?.Add(env.Command);
+                    continue;
+                }
+                if (env.Id == expectedId)
+                    return env;
+            }
+        }
+
         var req = new IpcEnvelope { Kind = "request", Id = "1", Command = IpcCommands.GetSnapshot };
         await writer.WriteLineAsync(JsonSerializer.Serialize(req, IpcJson.Options));
 
-        string? line = await reader.ReadLineAsync();
-        Assert.False(string.IsNullOrWhiteSpace(line));
-        var resp = JsonSerializer.Deserialize<IpcEnvelope>(line!, IpcJson.Options);
-        Assert.NotNull(resp);
-        Assert.True(resp!.Ok);
+        var resp = await ReadResponseAsync(reader, "1");
+        Assert.True(resp.Ok);
         var hydration = resp.Payload!.Value.Deserialize<FullStateHydration>(IpcJson.Options);
         Assert.NotNull(hydration);
         Assert.Equal(0.60, hydration!.Settings.WindowWidthScale);
@@ -102,8 +116,7 @@ public sealed class DaemonAndLocalizationTests : IDisposable
             Payload = JsonSerializer.SerializeToElement(425.0, IpcJson.Options)
         };
         await writer.WriteLineAsync(JsonSerializer.Serialize(widthReq, IpcJson.Options));
-        string? widthLine = await reader.ReadLineAsync();
-        var widthResp = JsonSerializer.Deserialize<IpcEnvelope>(widthLine!, IpcJson.Options)!;
+        var widthResp = await ReadResponseAsync(reader, "width1");
         Assert.True(widthResp.Ok);
         Assert.Equal(425.0, widthResp.Payload!.Value.GetDouble());
         string savedConfig = File.ReadAllText(_paths.ConfigFilePath);
@@ -112,10 +125,39 @@ public sealed class DaemonAndLocalizationTests : IDisposable
         // Query diagnostics and verify response cleanly
         var diagReq = new IpcEnvelope { Kind = "request", Id = "2", Command = IpcCommands.GetDaemonDiagnostics };
         await writer.WriteLineAsync(JsonSerializer.Serialize(diagReq, IpcJson.Options));
-        string? diagLine = await reader.ReadLineAsync();
-        var diagResp = JsonSerializer.Deserialize<IpcEnvelope>(diagLine!, IpcJson.Options)!;
+        var diagResp = await ReadResponseAsync(reader, "2");
         var diag = diagResp.Payload!.Value.Deserialize<DaemonDiagnostics>(IpcJson.Options)!;
         Assert.Contains("KerkenezMusic.Daemon", diag.LoadedAssemblyNames, StringComparer.OrdinalIgnoreCase);
+
+        // Toggle favorite via IPC and verify GetFavoriteUris roundtrip
+        Assert.NotNull(hydration.FavoriteTrackUris);
+        string favSong = Path.Combine(_root, "ipc_fav.mp3");
+        File.WriteAllBytes(favSong, Array.Empty<byte>());
+        var favTrack = new TrackRef { TrackUri = favSong, Title = "IPC Fav", Artist = "Tester", DurationMs = 123_000 };
+
+        var toggleReq = new IpcEnvelope
+        {
+            Kind = "request",
+            Id = "fav1",
+            Command = IpcCommands.ToggleFavorite,
+            Payload = JsonSerializer.SerializeToElement(favTrack, IpcJson.Options)
+        };
+        await writer.WriteLineAsync(JsonSerializer.Serialize(toggleReq, IpcJson.Options));
+
+        var seenEvents = new List<string>();
+        var toggleResp = await ReadResponseAsync(reader, "fav1", seenEvents);
+        Assert.True(toggleResp.Ok);
+        Assert.Contains(IpcEvents.FavoritesChanged, seenEvents);
+        var favRes = toggleResp.Payload!.Value.Deserialize<FavoriteToggleResult>(IpcJson.Options)!;
+        Assert.True(favRes.IsFavorite);
+        Assert.Contains(favSong, favRes.FavoriteUris);
+
+        var getFavReq = new IpcEnvelope { Kind = "request", Id = "fav2", Command = IpcCommands.GetFavoriteUris };
+        await writer.WriteLineAsync(JsonSerializer.Serialize(getFavReq, IpcJson.Options));
+        var getFavResp = await ReadResponseAsync(reader, "fav2");
+        Assert.True(getFavResp.Ok);
+        var favUris = getFavResp.Payload!.Value.Deserialize<List<string>>(IpcJson.Options)!;
+        Assert.Contains(favSong, favUris);
     }
 
     [Fact]

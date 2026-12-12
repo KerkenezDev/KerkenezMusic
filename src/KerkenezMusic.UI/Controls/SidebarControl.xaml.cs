@@ -1,62 +1,159 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using KerkenezMusic.Core.Languages;
+using KerkenezMusic.Core.Library;
 using KerkenezMusic.Core.Models;
 using KerkenezMusic.UI.Theme;
 
 namespace KerkenezMusic.UI.Controls;
 
-public sealed class SidebarFolderItemVm
+public sealed class SidebarFolderItemVm : INotifyPropertyChanged
 {
+    private static readonly Brush ActiveRowBgBrush = CreateFrozenBrush(Color.FromArgb(0x28, 0x6C, 0x7C, 0xFF));
+    private bool _isActive;
+
     public required WatchedFolder Folder { get; init; }
     public string Name => Folder.Name;
     public string Path => Folder.Path;
     public int TrackCount => Folder.TrackCount;
-    public bool IsActive { get; init; }
-    public Brush RowBg => IsActive ? new SolidColorBrush(Color.FromArgb(0x28, 0x6C, 0x7C, 0xFF)) : Brushes.Transparent;
-    public Brush IndicatorBrush => IsActive ? new SolidColorBrush(Color.FromRgb(0x6C, 0x7C, 0xFF)) : Brushes.Transparent;
+
+    public bool IsActive
+    {
+        get => _isActive;
+        set
+        {
+            if (_isActive != value)
+            {
+                _isActive = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsActive)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RowBg)));
+            }
+        }
+    }
+
+    public Brush RowBg => _isActive ? ActiveRowBgBrush : Brushes.Transparent;
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private static Brush CreateFrozenBrush(Color c)
+    {
+        var b = new SolidColorBrush(c);
+        b.Freeze();
+        return b;
+    }
 }
 
-public sealed class SidebarPlaylistItemVm
+public sealed class SidebarPlaylistItemVm : INotifyPropertyChanged
 {
+    private static readonly Brush ActiveRowBgBrush = CreateFrozenBrush(Color.FromArgb(0x28, 0x6C, 0x7C, 0xFF));
+    private static readonly Brush FavoritesRoseBrush = CreateFrozenBrush(Color.FromRgb(0xF4, 0x3F, 0x5E));
+    private static readonly Brush DefaultIconBrush = CreateFrozenBrush(Color.FromRgb(0xA6, 0xAC, 0xBE));
+    private bool _isActive;
+
     public required PlaylistSummary Playlist { get; init; }
     public string Name => Playlist.Name;
+    public bool IsFavorites => CsvPlaylistStore.IsFavoritesPlaylist(Playlist.Name);
+    public string DisplayName => IsFavorites ? Lang.T(StringKeys.PlaylistFavorites) : Playlist.Name;
+    public string IconGlyph => IsFavorites ? "\uEB52" : "\uE8D6";
+    public Brush IconBrush => IsFavorites ? FavoritesRoseBrush : DefaultIconBrush;
+    public Visibility CanModifyVisibility => IsFavorites ? Visibility.Collapsed : Visibility.Visible;
     public int TrackCount => Playlist.TrackCount;
-    public bool IsActive { get; init; }
-    public Brush RowBg => IsActive ? new SolidColorBrush(Color.FromArgb(0x28, 0x6C, 0x7C, 0xFF)) : Brushes.Transparent;
-    public Brush IndicatorBrush => IsActive ? new SolidColorBrush(Color.FromRgb(0x6C, 0x7C, 0xFF)) : Brushes.Transparent;
+
+    public bool IsActive
+    {
+        get => _isActive;
+        set
+        {
+            if (_isActive != value)
+            {
+                _isActive = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsActive)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RowBg)));
+            }
+        }
+    }
+
+    public Brush RowBg => _isActive ? ActiveRowBgBrush : Brushes.Transparent;
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public void RefreshLocalization()
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DisplayName)));
+
+    private static Brush CreateFrozenBrush(Color c)
+    {
+        var b = new SolidColorBrush(c);
+        b.Freeze();
+        return b;
+    }
 }
 
-public sealed class SidebarMixItemVm
+public sealed class SidebarMixItemVm : INotifyPropertyChanged
 {
+    private static readonly Brush ActiveRowBgBrush = CreateFrozenBrush(Color.FromArgb(0x28, 0x6C, 0x7C, 0xFF));
+    private bool _isActive;
+
     public required GeneratedMix Mix { get; init; }
     public string Title => Mix.Title;
     public string Subtitle => Mix.Subtitle;
     public int TrackCount => Mix.TrackCount;
-    public bool IsActive { get; init; }
+
+    public bool IsActive
+    {
+        get => _isActive;
+        set
+        {
+            if (_isActive != value)
+            {
+                _isActive = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsActive)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(RowBg)));
+            }
+        }
+    }
+
     public string IconGlyph => Mix.Kind switch
     {
         MixKind.Daylist => "\uE823",
         MixKind.Rediscover => "\uE81C",
         _ => "\uE8B1"
     };
-    public Brush AccentBrush
+
+    public Color AccentColor
     {
         get
         {
             try
             {
                 if (ColorConverter.ConvertFromString(Mix.AccentHex) is Color c)
-                    return new SolidColorBrush(c);
+                    return c;
             }
             catch { }
-            return new SolidColorBrush(Color.FromRgb(0x6C, 0x7C, 0xFF));
+            return Color.FromRgb(0x6C, 0x7C, 0xFF);
         }
     }
-    public Brush RowBg => IsActive ? new SolidColorBrush(Color.FromArgb(0x28, 0x6C, 0x7C, 0xFF)) : Brushes.Transparent;
-    public Brush IndicatorBrush => IsActive ? AccentBrush : Brushes.Transparent;
+
+    public Brush AccentBrush
+    {
+        get
+        {
+            var b = new SolidColorBrush(AccentColor);
+            b.Freeze();
+            return b;
+        }
+    }
+
+    public Brush RowBg => _isActive ? ActiveRowBgBrush : Brushes.Transparent;
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private static Brush CreateFrozenBrush(Color c)
+    {
+        var b = new SolidColorBrush(c);
+        b.Freeze();
+        return b;
+    }
 }
 
 public partial class SidebarControl : UserControl
@@ -67,16 +164,29 @@ public partial class SidebarControl : UserControl
 
     private static readonly Brush ActiveItemBg = new SolidColorBrush(Color.FromArgb(0x28, 0x6C, 0x7C, 0xFF));
     private static readonly Brush ActiveBarBrush = new SolidColorBrush(Color.FromRgb(0x6C, 0x7C, 0xFF));
+    private static readonly Color DefaultAccentColor = Color.FromRgb(0x6C, 0x7C, 0xFF);
+    private static readonly CubicEase IndicatorEase = CreateEase();
+
+    private static CubicEase CreateEase()
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        ease.Freeze();
+        return ease;
+    }
 
     private bool _isCollapsed;
     private bool _foldersExpanded = true;
     private bool _playlistsExpanded = true;
     private bool _mixesExpanded = true;
+    private bool _hasIndicatorPosition;
 
     private string _activeSelectionKey = "";
     private IReadOnlyList<WatchedFolder> _rawFolders = Array.Empty<WatchedFolder>();
     private IReadOnlyList<PlaylistSummary> _rawPlaylists = Array.Empty<PlaylistSummary>();
     private IReadOnlyList<GeneratedMix> _rawMixes = Array.Empty<GeneratedMix>();
+    private List<SidebarFolderItemVm> _folderVms = new();
+    private List<SidebarPlaylistItemVm> _playlistVms = new();
+    private List<SidebarMixItemVm> _mixVms = new();
 
     public FontFamily IconFont { get; } = IconFontHelper.GetIconFontFamily();
     public bool IsCollapsed => _isCollapsed;
@@ -160,14 +270,15 @@ public partial class SidebarControl : UserControl
         BtnAddFolder.ToolTip = _isCollapsed ? LblAddFolder.Text : null;
         BtnSetRootFolder.ToolTip = _isCollapsed ? LblSetRootFolder.Text : null;
         BtnNewPlaylist.ToolTip = _isCollapsed ? LblNewPlaylist.Text : null;
+
+        foreach (var pl in _playlistVms)
+            pl.RefreshLocalization();
     }
 
     public void SetActiveKey(string key)
     {
         _activeSelectionKey = key;
-        RefreshFolderItems();
-        RefreshPlaylistItems();
-        RefreshMixItems();
+        UpdateActiveVmStates();
 
         bool mixesActive = string.Equals(key, "mixes", StringComparison.OrdinalIgnoreCase);
         bool albumsActive = string.Equals(key, "albums", StringComparison.OrdinalIgnoreCase);
@@ -175,63 +286,198 @@ public partial class SidebarControl : UserControl
         bool setActive = string.Equals(key, "settings", StringComparison.OrdinalIgnoreCase);
 
         BtnMixesHeader.Background = mixesActive ? ActiveItemBg : Brushes.Transparent;
-        IndMixes.Background = mixesActive ? ActiveBarBrush : Brushes.Transparent;
         BtnAlbums.Background = albumsActive ? ActiveItemBg : Brushes.Transparent;
-        IndAlbums.Background = albumsActive ? ActiveBarBrush : Brushes.Transparent;
         BtnArtists.Background = artistsActive ? ActiveItemBg : Brushes.Transparent;
-        IndArtists.Background = artistsActive ? ActiveBarBrush : Brushes.Transparent;
         BtnSettings.Background = setActive ? ActiveItemBg : Brushes.Transparent;
         IndSettings.Background = setActive ? ActiveBarBrush : Brushes.Transparent;
+
+        ScheduleIndicatorSync(animate: true);
     }
 
     public void SetFolders(IReadOnlyList<WatchedFolder> folders)
     {
         _rawFolders = folders;
-        RefreshFolderItems();
+        RebuildFolderItems();
+        ScheduleIndicatorSync(animate: false);
     }
 
     public void SetPlaylists(IReadOnlyList<PlaylistSummary> playlists)
     {
         _rawPlaylists = playlists;
-        RefreshPlaylistItems();
+        RebuildPlaylistItems();
+        ScheduleIndicatorSync(animate: false);
     }
 
     public void SetMixes(IReadOnlyList<GeneratedMix> mixes)
     {
         _rawMixes = mixes ?? Array.Empty<GeneratedMix>();
-        RefreshMixItems();
+        RebuildMixItems();
+        ScheduleIndicatorSync(animate: false);
     }
 
     public void SetHasDefaultRootFolder(bool hasRootFolder)
     {
         BtnSetRootFolder.Visibility = hasRootFolder ? Visibility.Collapsed : Visibility.Visible;
+        ScheduleIndicatorSync(animate: false);
     }
 
-    private void RefreshFolderItems()
+    private void UpdateActiveVmStates()
     {
-        FoldersItemsControl.ItemsSource = _rawFolders.Select(f => new SidebarFolderItemVm
+        foreach (var vm in _folderVms)
+            vm.IsActive = string.Equals(_activeSelectionKey, $"folder:{vm.Folder.Id}", StringComparison.OrdinalIgnoreCase);
+
+        foreach (var vm in _playlistVms)
+            vm.IsActive = string.Equals(_activeSelectionKey, $"playlist:{vm.Playlist.Name}", StringComparison.OrdinalIgnoreCase);
+
+        foreach (var vm in _mixVms)
+            vm.IsActive = string.Equals(_activeSelectionKey, $"mix:{vm.Mix.Id}", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void RebuildFolderItems()
+    {
+        _folderVms = _rawFolders.Select(f => new SidebarFolderItemVm
         {
             Folder = f,
             IsActive = string.Equals(_activeSelectionKey, $"folder:{f.Id}", StringComparison.OrdinalIgnoreCase)
         }).ToList();
+        FoldersItemsControl.ItemsSource = _folderVms;
     }
 
-    private void RefreshPlaylistItems()
+    private void RebuildPlaylistItems()
     {
-        PlaylistsItemsControl.ItemsSource = _rawPlaylists.Select(p => new SidebarPlaylistItemVm
+        _playlistVms = _rawPlaylists.Select(p => new SidebarPlaylistItemVm
         {
             Playlist = p,
             IsActive = string.Equals(_activeSelectionKey, $"playlist:{p.Name}", StringComparison.OrdinalIgnoreCase)
         }).ToList();
+        PlaylistsItemsControl.ItemsSource = _playlistVms;
     }
 
-    private void RefreshMixItems()
+    private void RebuildMixItems()
     {
-        MixesItemsControl.ItemsSource = _rawMixes.Select(m => new SidebarMixItemVm
+        _mixVms = _rawMixes.Select(m => new SidebarMixItemVm
         {
             Mix = m,
             IsActive = string.Equals(_activeSelectionKey, $"mix:{m.Id}", StringComparison.OrdinalIgnoreCase)
         }).ToList();
+        MixesItemsControl.ItemsSource = _mixVms;
+    }
+
+    private void ScheduleIndicatorSync(bool animate)
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => UpdateSlidingIndicator(animate)));
+    }
+
+    private (Button? Button, Color Accent, double PillHeight) ResolveActiveScrollTarget()
+    {
+        if (string.IsNullOrEmpty(_activeSelectionKey) ||
+            string.Equals(_activeSelectionKey, "settings", StringComparison.OrdinalIgnoreCase))
+        {
+            return (null, DefaultAccentColor, 16);
+        }
+
+        if (string.Equals(_activeSelectionKey, "mixes", StringComparison.OrdinalIgnoreCase))
+            return (BtnMixesHeader, DefaultAccentColor, 18);
+        if (string.Equals(_activeSelectionKey, "albums", StringComparison.OrdinalIgnoreCase))
+            return (BtnAlbums, DefaultAccentColor, 18);
+        if (string.Equals(_activeSelectionKey, "artists", StringComparison.OrdinalIgnoreCase))
+            return (BtnArtists, DefaultAccentColor, 18);
+
+        if (_activeSelectionKey.StartsWith("folder:", StringComparison.OrdinalIgnoreCase))
+        {
+            var vm = _folderVms.FirstOrDefault(x => x.IsActive);
+            var btn = FindButtonInItemsControl(FoldersItemsControl, vm);
+            return (btn, DefaultAccentColor, 16);
+        }
+
+        if (_activeSelectionKey.StartsWith("playlist:", StringComparison.OrdinalIgnoreCase))
+        {
+            var vm = _playlistVms.FirstOrDefault(x => x.IsActive);
+            var btn = FindButtonInItemsControl(PlaylistsItemsControl, vm);
+            return (btn, DefaultAccentColor, 16);
+        }
+
+        if (_activeSelectionKey.StartsWith("mix:", StringComparison.OrdinalIgnoreCase))
+        {
+            var vm = _mixVms.FirstOrDefault(x => x.IsActive);
+            var btn = FindButtonInItemsControl(MixesItemsControl, vm);
+            return (btn, vm?.AccentColor ?? DefaultAccentColor, 16);
+        }
+
+        return (null, DefaultAccentColor, 16);
+    }
+
+    private static Button? FindButtonInItemsControl(ItemsControl itemsControl, object? item)
+    {
+        if (item == null) return null;
+        if (itemsControl.ItemContainerGenerator.ContainerFromItem(item) is not DependencyObject container)
+            return null;
+
+        if (container is Button b) return b;
+        int count = VisualTreeHelper.GetChildrenCount(container);
+        for (int i = 0; i < count; i++)
+        {
+            if (VisualTreeHelper.GetChild(container, i) is Button childBtn)
+                return childBtn;
+        }
+        return null;
+    }
+
+    private void UpdateSlidingIndicator(bool animate)
+    {
+        var (targetBtn, accentColor, pillHeight) = ResolveActiveScrollTarget();
+
+        if (targetBtn == null || !targetBtn.IsVisible || !NavScrollContentGrid.IsAncestorOf(targetBtn))
+        {
+            _hasIndicatorPosition = false;
+            if (animate)
+                ActiveIndicatorPill.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(140)) { EasingFunction = IndicatorEase });
+            else
+            {
+                ActiveIndicatorPill.BeginAnimation(OpacityProperty, null);
+                ActiveIndicatorPill.Opacity = 0.0;
+            }
+            return;
+        }
+
+        Point topLeft;
+        try
+        {
+            topLeft = targetBtn.TransformToAncestor(NavScrollContentGrid).Transform(new Point(0, 0));
+        }
+        catch
+        {
+            return;
+        }
+
+        double targetX = topLeft.X + targetBtn.Padding.Left;
+        double targetY = topLeft.Y + Math.Max(0.0, (targetBtn.ActualHeight - pillHeight) / 2.0);
+        bool shouldAnimate = animate && _hasIndicatorPosition;
+        _hasIndicatorPosition = true;
+
+        if (shouldAnimate)
+        {
+            var dur = TimeSpan.FromMilliseconds(200);
+            ActiveIndicatorTranslate.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(targetX, dur) { EasingFunction = IndicatorEase });
+            ActiveIndicatorTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(targetY, dur) { EasingFunction = IndicatorEase });
+            ActiveIndicatorPill.BeginAnimation(HeightProperty, new DoubleAnimation(pillHeight, dur) { EasingFunction = IndicatorEase });
+            ActiveIndicatorPill.BeginAnimation(OpacityProperty, new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(140)) { EasingFunction = IndicatorEase });
+            ActiveIndicatorBrush.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(accentColor, dur) { EasingFunction = IndicatorEase });
+        }
+        else
+        {
+            ActiveIndicatorTranslate.BeginAnimation(TranslateTransform.XProperty, null);
+            ActiveIndicatorTranslate.BeginAnimation(TranslateTransform.YProperty, null);
+            ActiveIndicatorPill.BeginAnimation(HeightProperty, null);
+            ActiveIndicatorPill.BeginAnimation(OpacityProperty, null);
+            ActiveIndicatorBrush.BeginAnimation(SolidColorBrush.ColorProperty, null);
+
+            ActiveIndicatorTranslate.X = targetX;
+            ActiveIndicatorTranslate.Y = targetY;
+            ActiveIndicatorPill.Height = pillHeight;
+            ActiveIndicatorPill.Opacity = 1.0;
+            ActiveIndicatorBrush.Color = accentColor;
+        }
     }
 
     public void SetCollapsed(bool collapsed, bool animate = true)
@@ -282,6 +528,7 @@ public partial class SidebarControl : UserControl
             BeginAnimation(WidthProperty, null);
             Width = target;
         }
+        ScheduleIndicatorSync(animate: false);
     }
 
     public void ToggleCollapsed() => SetCollapsed(!_isCollapsed, animate: true);
@@ -295,11 +542,13 @@ public partial class SidebarControl : UserControl
             SetCollapsed(false, true);
             _foldersExpanded = true;
             PanelFoldersList.Visibility = Visibility.Visible;
+            ScheduleIndicatorSync(animate: false);
             return;
         }
         _foldersExpanded = !_foldersExpanded;
         PanelFoldersList.Visibility = _foldersExpanded ? Visibility.Visible : Visibility.Collapsed;
         ChevronFolders.Text = _foldersExpanded ? "\uE70D" : "\uE76C";
+        ScheduleIndicatorSync(animate: false);
     }
 
     private void BtnPlaylistsHeader_Click(object sender, RoutedEventArgs e)
@@ -309,11 +558,13 @@ public partial class SidebarControl : UserControl
             SetCollapsed(false, true);
             _playlistsExpanded = true;
             PanelPlaylistsList.Visibility = Visibility.Visible;
+            ScheduleIndicatorSync(animate: false);
             return;
         }
         _playlistsExpanded = !_playlistsExpanded;
         PanelPlaylistsList.Visibility = _playlistsExpanded ? Visibility.Visible : Visibility.Collapsed;
         ChevronPlaylists.Text = _playlistsExpanded ? "\uE70D" : "\uE76C";
+        ScheduleIndicatorSync(animate: false);
     }
 
     private void FolderItem_Click(object sender, RoutedEventArgs e)
@@ -431,6 +682,7 @@ public partial class SidebarControl : UserControl
         _mixesExpanded = !_mixesExpanded;
         PanelMixesList.Visibility = _mixesExpanded ? Visibility.Visible : Visibility.Collapsed;
         ChevronMixes.Text = _mixesExpanded ? "\uE70D" : "\uE76C";
+        ScheduleIndicatorSync(animate: false);
     }
 
     private void MixItem_Click(object sender, RoutedEventArgs e)

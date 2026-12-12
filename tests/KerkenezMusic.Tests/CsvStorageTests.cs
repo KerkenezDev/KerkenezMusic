@@ -142,6 +142,50 @@ public sealed class CsvStorageTests : IDisposable
         Assert.True(File.Exists(outsideCsv));
     }
 
+    [Fact]
+    public void CsvPlaylistStore_FavoritesLifecycle_AndProtection_Works()
+    {
+        var store = new CsvPlaylistStore(_paths);
+        string song1 = Path.Combine(_root, "fav1.flac");
+        string song2 = Path.Combine(_root, "fav2.mp3");
+        File.WriteAllBytes(song1, Array.Empty<byte>());
+        File.WriteAllBytes(song2, Array.Empty<byte>());
+
+        store.CreatePlaylist("AAA First Alphabetically");
+        var favSummary = store.EnsureFavoritesPlaylist();
+        Assert.Equal(CsvPlaylistStore.FavoritesPlaylistName, favSummary.Name);
+
+        // Favorites is always pinned first in GetPlaylists()
+        var playlists = store.GetPlaylists();
+        Assert.Equal(2, playlists.Count);
+        Assert.Equal(CsvPlaylistStore.FavoritesPlaylistName, playlists[0].Name);
+
+        var t1 = new TrackRef { TrackUri = song1, Title = "Fav One", Artist = "Artist A", DurationMs = 180_000 };
+        var t2 = new TrackRef { TrackUri = song2, Title = "Fav Two", Artist = "Artist B", DurationMs = 200_000 };
+
+        // Toggle on -> off -> on
+        var added = store.ToggleFavorite(t1);
+        Assert.True(added.IsFavorite);
+        Assert.Single(added.FavoriteUris);
+        Assert.Contains(song1, store.GetFavoriteTrackUris());
+
+        // AddTracks on Favorites deduplicates
+        int addedCount = store.AddTracks(CsvPlaylistStore.FavoritesPlaylistName, new[] { t1, t2 });
+        Assert.Equal(1, addedCount);
+        Assert.Equal(2, store.GetFavoriteTrackUris().Count);
+
+        var removed = store.ToggleFavorite(t1);
+        Assert.False(removed.IsFavorite);
+        Assert.Single(removed.FavoriteUris);
+        Assert.DoesNotContain(song1, store.GetFavoriteTrackUris());
+        Assert.Contains(song2, store.GetFavoriteTrackUris());
+
+        // Protection against renaming or deleting Favorites
+        Assert.Throws<InvalidOperationException>(() => store.RenamePlaylist("Favorites", "Renamed"));
+        Assert.Throws<InvalidOperationException>(() => store.RenamePlaylist("AAA First Alphabetically", "Favorites"));
+        Assert.Throws<InvalidOperationException>(() => store.DeletePlaylist("Favorites"));
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_root, recursive: true); } catch { }

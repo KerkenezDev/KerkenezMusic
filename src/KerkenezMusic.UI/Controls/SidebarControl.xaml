@@ -1,11 +1,12 @@
 <UserControl x:Class="KerkenezMusic.UI.Controls.SidebarControl"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:theme="clr-namespace:KerkenezMusic.UI.Theme"
              Width="188"
              Background="{StaticResource ChromeSidebarBrush}"
              BorderBrush="{StaticResource HairlineBorderBrush}"
              BorderThickness="0,0,1,0">
-    <Grid>
+    <Grid theme:FluentRevealBehavior.IsContainer="True">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -39,7 +40,12 @@
         </Grid>
 
         <!-- Scrollable Left-Aligned Sections: Folders, Playlists -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer x:Name="NavScrollViewer"
+                      Grid.Row="1"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      theme:OverscrollBehavior.IsEnabled="True">
+            <Grid x:Name="NavScrollContentGrid">
             <StackPanel Margin="6,2">
 
                 <!-- 1. Folders Header -->
@@ -90,7 +96,7 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <Border Grid.Column="0" Width="3" Height="16" CornerRadius="1.5" Background="{Binding IndicatorBrush}" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                                        <Border Grid.Column="0" Width="3" Height="16" CornerRadius="1.5" Background="Transparent" VerticalAlignment="Center" HorizontalAlignment="Left" />
                                         <TextBlock Grid.Column="1" Text="&#xE8B7;" FontFamily="{Binding IconFont, RelativeSource={RelativeSource AncestorType=UserControl}}" FontSize="13" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}" Margin="4,0,0,0" />
                                         <TextBlock Grid.Column="2" Text="{Binding Name}" Margin="6,0,4,0" VerticalAlignment="Center" FontSize="12.5" Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Grid.Column="3" Text="{Binding TrackCount}" VerticalAlignment="Center" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" />
@@ -150,17 +156,17 @@
                                         AllowDrop="True"
                                         DragOver="PlaylistItem_DragOver"
                                         Drop="PlaylistItem_Drop"
-                                        ToolTip="{Binding Name}">
+                                        ToolTip="{Binding DisplayName}">
                                     <Button.ContextMenu>
                                         <ContextMenu>
                                             <MenuItem Header="Play Now" Tag="{Binding}" Click="PlaylistCtxPlay_Click" />
                                             <MenuItem Header="Mix &amp; Shuffle Into Queue" Tag="{Binding}" Click="PlaylistCtxMix_Click" />
                                             <Separator />
-                                            <MenuItem Header="Rename..." Tag="{Binding}" Click="PlaylistCtxRename_Click" />
+                                            <MenuItem Header="Rename..." Tag="{Binding}" Visibility="{Binding CanModifyVisibility}" Click="PlaylistCtxRename_Click" />
                                             <MenuItem Header="Duplicate..." Tag="{Binding}" Click="PlaylistCtxDuplicate_Click" />
                                             <MenuItem Header="Export M3U8..." Tag="{Binding}" Click="PlaylistCtxExport_Click" />
-                                            <Separator />
-                                            <MenuItem Header="Delete Playlist" Tag="{Binding}" Click="PlaylistCtxDelete_Click" />
+                                            <Separator Visibility="{Binding CanModifyVisibility}" />
+                                            <MenuItem Header="Delete Playlist" Tag="{Binding}" Visibility="{Binding CanModifyVisibility}" Click="PlaylistCtxDelete_Click" />
                                         </ContextMenu>
                                     </Button.ContextMenu>
                                     <Grid>
@@ -170,9 +176,9 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <Border Grid.Column="0" Width="3" Height="16" CornerRadius="1.5" Background="{Binding IndicatorBrush}" VerticalAlignment="Center" HorizontalAlignment="Left" />
-                                        <TextBlock Grid.Column="1" Text="&#xE8D6;" FontFamily="{Binding IconFont, RelativeSource={RelativeSource AncestorType=UserControl}}" FontSize="13" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="4,0,0,0" />
-                                        <TextBlock Grid.Column="2" Text="{Binding Name}" Margin="6,0,4,0" VerticalAlignment="Center" FontSize="12.5" Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                        <Border Grid.Column="0" Width="3" Height="16" CornerRadius="1.5" Background="Transparent" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                                        <TextBlock Grid.Column="1" Text="{Binding IconGlyph}" FontFamily="{Binding IconFont, RelativeSource={RelativeSource AncestorType=UserControl}}" FontSize="13" VerticalAlignment="Center" Foreground="{Binding IconBrush}" Margin="4,0,0,0" />
+                                        <TextBlock Grid.Column="2" Text="{Binding DisplayName}" Margin="6,0,4,0" VerticalAlignment="Center" FontSize="12.5" Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Grid.Column="3" Text="{Binding TrackCount}" VerticalAlignment="Center" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" />
                                     </Grid>
                                 </Button>
@@ -249,7 +255,7 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <Border Grid.Column="0" Width="3" Height="16" CornerRadius="1.5" Background="{Binding IndicatorBrush}" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                                        <Border Grid.Column="0" Width="3" Height="16" CornerRadius="1.5" Background="Transparent" VerticalAlignment="Center" HorizontalAlignment="Left" />
                                         <TextBlock Grid.Column="1" Text="{Binding IconGlyph}" FontFamily="{Binding IconFont, RelativeSource={RelativeSource AncestorType=UserControl}}" FontSize="12.5" VerticalAlignment="Center" Foreground="{Binding AccentBrush}" Margin="4,0,0,0" />
                                         <TextBlock Grid.Column="2" Text="{Binding Title}" Margin="6,0,4,0" VerticalAlignment="Center" FontSize="12.5" Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Grid.Column="3" Text="{Binding TrackCount}" VerticalAlignment="Center" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" />
@@ -293,6 +299,23 @@
                     </Grid>
                 </Button>
             </StackPanel>
+
+            <!-- Shared Sliding Navigation Indicator Pill -->
+            <Canvas IsHitTestVisible="False">
+                <Border x:Name="ActiveIndicatorPill"
+                        Width="3"
+                        Height="16"
+                        CornerRadius="1.5"
+                        Opacity="0">
+                    <Border.Background>
+                        <SolidColorBrush x:Name="ActiveIndicatorBrush" Color="#6C7CFF" />
+                    </Border.Background>
+                    <Border.RenderTransform>
+                        <TranslateTransform x:Name="ActiveIndicatorTranslate" X="14" Y="0" />
+                    </Border.RenderTransform>
+                </Border>
+            </Canvas>
+            </Grid>
         </ScrollViewer>
 
         <!-- Bottom Settings Anchor -->

@@ -29,6 +29,10 @@ public sealed class EnglishLanguage : BaseLanguage
         Set(StringKeys.TopMixIntoQueue, "Mix Into Queue");
         Set(StringKeys.TopQueueToggle, "Queue (Ctrl+Q)");
         Set(StringKeys.TopSelectedCount, "{0} selected");
+        Set(StringKeys.SelectionClearTooltip, "Clear selection");
+        Set(StringKeys.PlaylistFavorites, "Favorites");
+        Set(StringKeys.FavoriteAddTooltip, "Add to Favorites");
+        Set(StringKeys.FavoriteRemoveTooltip, "Remove from Favorites");
 
         Set(StringKeys.SortTrackNumber, "Track #");
         Set(StringKeys.SortTitle, "Title");
@@ -74,6 +78,8 @@ public sealed class EnglishLanguage : BaseLanguage
         Set(StringKeys.CtxMixAndShuffle, "Mix & Shuffle Into Queue");
         Set(StringKeys.CtxStartRadio, "Start Radio");
         Set(StringKeys.CtxAddToPlaylist, "Add to Playlist");
+        Set(StringKeys.CtxAddToFavorites, "Add to Favorites");
+        Set(StringKeys.CtxRemoveFromFavorites, "Remove from Favorites");
         Set(StringKeys.CtxSaveFolderAsPlaylist, "Save Folder as Playlist");
         Set(StringKeys.CtxRemoveFromPlaylist, "Remove from Playlist");
         Set(StringKeys.CtxDeduplicate, "Deduplicate Tracks");

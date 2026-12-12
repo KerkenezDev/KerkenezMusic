@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using KerkenezMusic.Core.Languages;
 using KerkenezMusic.Core.Models;
 using KerkenezMusic.UI.Services;
@@ -15,6 +16,8 @@ public partial class BottomPlayerBar : UserControl
     private static readonly Brush ActiveControlBrush = new SolidColorBrush(Color.FromRgb(0x8E, 0x9C, 0xFF));
     private static readonly Brush InactiveControlBrush = new SolidColorBrush(Color.FromRgb(0xB4, 0xBC, 0xCE));
     private static readonly Brush ThumbDefaultStroke = CreateFrozenThumbStroke();
+    private static readonly CubicEase PressEase = new() { EasingMode = EasingMode.EaseOut };
+    private static readonly BackEase ReleaseSpringEase = new() { EasingMode = EasingMode.EaseOut, Amplitude = 0.42 };
     private const double ThumbDiameter = 13.0;
     private const double ThumbRadius = 6.5;
 
@@ -33,6 +36,8 @@ public partial class BottomPlayerBar : UserControl
     private long _seekHoldUntilTick;
     private long _pendingSeekTargetMs;
     private string? _lastCoverTrackUri;
+    private bool _hasCurrentTrack;
+    private bool _isCurrentFavorite;
     private ThumbnailLruCache? _thumbCache;
 
     public event Action? PlayPauseClicked;
@@ -43,6 +48,7 @@ public partial class BottomPlayerBar : UserControl
     public event Action<long>? SeekCommitted;
     public event Action<double>? VolumeChangedRequested;
     public event Action? MuteClicked;
+    public event Action? FavoriteClicked;
     public event Action? QueueToggleClicked;
     public event Action? ExpandToggleClicked;
 
@@ -53,7 +59,6 @@ public partial class BottomPlayerBar : UserControl
         IconPlaceholder.FontFamily = font;
         IconShuffle.FontFamily = font;
         IconPrev.FontFamily = font;
-        IconPlayPause.FontFamily = font;
         IconNext.FontFamily = font;
         IconRepeat.FontFamily = font;
         IconVolume.FontFamily = font;
@@ -84,6 +89,24 @@ public partial class BottomPlayerBar : UserControl
         BtnMute.ToolTip = Lang.T(StringKeys.TrayVolume);
         BtnQueue.ToolTip = Lang.T(StringKeys.TopQueueToggle);
         BtnExpand.ToolTip = Lang.T(StringKeys.PlayerExpandTooltip);
+        UpdateFavoriteTooltip();
+    }
+
+    public void UpdateFavoriteState(bool isFavorite, bool hasTrack, string? trackUri)
+    {
+        _hasCurrentTrack = hasTrack;
+        _isCurrentFavorite = isFavorite && hasTrack;
+        BtnFavorite.IsEnabled = hasTrack;
+        BtnFavorite.TrackKey = trackUri ?? "";
+        BtnFavorite.IsFavorite = _isCurrentFavorite;
+        UpdateFavoriteTooltip();
+    }
+
+    private void UpdateFavoriteTooltip()
+    {
+        BtnFavorite.ToolTip = !_hasCurrentTrack
+            ? null
+            : (_isCurrentFavorite ? Lang.T(StringKeys.FavoriteRemoveTooltip) : Lang.T(StringKeys.FavoriteAddTooltip));
     }
 
     public void UpdateExpandedState(bool expanded)
@@ -132,8 +155,7 @@ public partial class BottomPlayerBar : UserControl
         }
 
         bool isPlaying = pb.Status == PlaybackStatus.Playing;
-        IconPlayPause.Text = isPlaying ? "\uE769" : "\uE768";
-        IconPlayPause.Margin = isPlaying ? new Thickness(0) : new Thickness(2, 0, 0, 0);
+        IconPlayPause.IsPlaying = isPlaying;
 
         IconShuffle.Foreground = pb.IsShuffled ? ActiveControlBrush : InactiveControlBrush;
         DotShuffle.Visibility = pb.IsShuffled ? Visibility.Visible : Visibility.Collapsed;
@@ -235,11 +257,37 @@ public partial class BottomPlayerBar : UserControl
 
     private void NowPlayingInfo_Click(object sender, MouseButtonEventArgs e) => ExpandToggleClicked?.Invoke();
     private void BtnPlayPause_Click(object sender, RoutedEventArgs e) => PlayPauseClicked?.Invoke();
+
+    private void AnimatePlayPauseScale(double targetScale, int durationMs, IEasingFunction easing)
+    {
+        var anim = new DoubleAnimation(targetScale, TimeSpan.FromMilliseconds(durationMs))
+        {
+            EasingFunction = easing
+        };
+        PlayPauseScale.BeginAnimation(ScaleTransform.ScaleXProperty, anim);
+        PlayPauseScale.BeginAnimation(ScaleTransform.ScaleYProperty, anim);
+    }
+
+    private void BtnPlayPause_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+        => AnimatePlayPauseScale(0.92, 70, PressEase);
+
+    private void BtnPlayPause_PreviewMouseUp(object sender, MouseButtonEventArgs e)
+        => AnimatePlayPauseScale(1.0, 210, ReleaseSpringEase);
+
+    private void BtnPlayPause_MouseLeave(object sender, MouseEventArgs e)
+    {
+        if (PlayPauseScale.ScaleX < 0.99)
+            AnimatePlayPauseScale(1.0, 180, ReleaseSpringEase);
+    }
+
+    private void BtnPlayPause_LostMouseCapture(object sender, MouseEventArgs e)
+        => AnimatePlayPauseScale(1.0, 180, ReleaseSpringEase);
     private void BtnNext_Click(object sender, RoutedEventArgs e) => NextClicked?.Invoke();
     private void BtnPrev_Click(object sender, RoutedEventArgs e) => PrevClicked?.Invoke();
     private void BtnShuffle_Click(object sender, RoutedEventArgs e) => ShuffleClicked?.Invoke();
     private void BtnRepeat_Click(object sender, RoutedEventArgs e) => RepeatClicked?.Invoke();
     private void BtnMute_Click(object sender, RoutedEventArgs e) => MuteClicked?.Invoke();
+    private void BtnFavorite_Clicked(object sender, RoutedEventArgs e) => FavoriteClicked?.Invoke();
     private void BtnQueue_Click(object sender, RoutedEventArgs e) => QueueToggleClicked?.Invoke();
     private void BtnExpand_Click(object sender, RoutedEventArgs e) => ExpandToggleClicked?.Invoke();
 

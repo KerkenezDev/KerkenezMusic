@@ -22,6 +22,10 @@ public static class StringKeys
     public const string TopMixIntoQueue = "TopMixIntoQueue";
     public const string TopQueueToggle = "TopQueueToggle";
     public const string TopSelectedCount = "TopSelectedCount";
+    public const string SelectionClearTooltip = "SelectionClearTooltip";
+    public const string PlaylistFavorites = "PlaylistFavorites";
+    public const string FavoriteAddTooltip = "FavoriteAddTooltip";
+    public const string FavoriteRemoveTooltip = "FavoriteRemoveTooltip";
 
     public const string SortTrackNumber = "SortTrackNumber";
     public const string SortTitle = "SortTitle";
@@ -67,6 +71,8 @@ public static class StringKeys
     public const string CtxMixAndShuffle = "CtxMixAndShuffle";
     public const string CtxStartRadio = "CtxStartRadio";
     public const string CtxAddToPlaylist = "CtxAddToPlaylist";
+    public const string CtxAddToFavorites = "CtxAddToFavorites";
+    public const string CtxRemoveFromFavorites = "CtxRemoveFromFavorites";
     public const string CtxSaveFolderAsPlaylist = "CtxSaveFolderAsPlaylist";
     public const string CtxRemoveFromPlaylist = "CtxRemoveFromPlaylist";
     public const string CtxDeduplicate = "CtxDeduplicate";

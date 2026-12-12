@@ -90,6 +90,7 @@ public partial class LibraryBrowseView : UserControl, ILocalizableView
     public event Action<IReadOnlyList<TrackRef>, string, string>? ShuffleTracksRequested;
     public event Action<IReadOnlyList<TrackRef>, QueueInsertMode, string, string>? EnqueueTracksRequested;
     public event Action<IReadOnlyList<TrackRef>, string, string>? StartRadioRequested;
+    public event Action<TrackRef>? ToggleFavoriteRequested;
     public event Action<string, IReadOnlyList<TrackRef>>? AddToExistingPlaylistRequested;
     public event Action<IReadOnlyList<TrackRef>>? AddToNewPlaylistRequested;
 
@@ -156,6 +157,7 @@ public partial class LibraryBrowseView : UserControl, ILocalizableView
         };
         DetailTrackList.AddToExistingPlaylistRequested += (name, tracks) => AddToExistingPlaylistRequested?.Invoke(name, tracks);
         DetailTrackList.AddToNewPlaylistRequested += tracks => AddToNewPlaylistRequested?.Invoke(tracks);
+        DetailTrackList.ToggleFavoriteRequested += track => ToggleFavoriteRequested?.Invoke(track);
     }
 
     public void SetThumbnailCache(ThumbnailLruCache cache)
@@ -163,6 +165,9 @@ public partial class LibraryBrowseView : UserControl, ILocalizableView
         _thumbCache = cache;
         DetailTrackList.SetThumbnailCache(cache);
     }
+
+    public void SetFavoriteUris(IReadOnlySet<string> favoriteUris)
+        => DetailTrackList.SetFavoriteUris(favoriteUris);
 
     public void SetAvailableSources(IReadOnlyList<WatchedFolder> folders, IReadOnlyList<PlaylistSummary> playlists)
     {

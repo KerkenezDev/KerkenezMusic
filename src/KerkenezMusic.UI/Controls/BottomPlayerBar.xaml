@@ -1,13 +1,14 @@
 <UserControl x:Class="KerkenezMusic.UI.Controls.BottomPlayerBar"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:KerkenezMusic.UI.Controls"
              Height="84"
              Background="Transparent">
     <Grid Margin="16,6">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="280" />
             <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="270" />
+            <ColumnDefinition Width="288" />
         </Grid.ColumnDefinitions>
 
         <!-- Left: Active Cover, Track Info & Format Badge -->
@@ -58,7 +59,15 @@
                         Foreground="#0E0F14"
                         BorderThickness="0"
                         Cursor="Hand"
+                        RenderTransformOrigin="0.5,0.5"
+                        PreviewMouseLeftButtonDown="BtnPlayPause_PreviewMouseDown"
+                        PreviewMouseLeftButtonUp="BtnPlayPause_PreviewMouseUp"
+                        MouseLeave="BtnPlayPause_MouseLeave"
+                        LostMouseCapture="BtnPlayPause_LostMouseCapture"
                         Click="BtnPlayPause_Click">
+                    <Button.RenderTransform>
+                        <ScaleTransform x:Name="PlayPauseScale" ScaleX="1" ScaleY="1" />
+                    </Button.RenderTransform>
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
                             <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="20">
@@ -74,7 +83,7 @@
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Button.Template>
-                    <TextBlock x:Name="IconPlayPause" Text="&#xE768;" FontSize="16.5" Foreground="#0E0F14" Margin="2,0,0,0" />
+                    <controls:PlayPauseMorphIcon x:Name="IconPlayPause" Width="16" Height="16" Fill="#0E0F14" />
                 </Button>
                 <Button x:Name="BtnNext" Style="{StaticResource GhostIconButtonStyle}" Width="36" Height="36" Click="BtnNext_Click" Margin="4,0">
                     <TextBlock x:Name="IconNext" Text="&#xE893;" FontSize="16.5" Foreground="#EEF1FA" />
@@ -157,8 +166,15 @@
             </Grid>
         </Grid>
 
-        <!-- Right: Volume, Queue Toggle & Expand Chevron -->
+        <!-- Right: Favorite, Volume, Queue Toggle & Expand Chevron -->
         <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <controls:FavoriteHeartButton x:Name="BtnFavorite"
+                                          Width="34"
+                                          Height="34"
+                                          IconSize="15.5"
+                                          Margin="0,0,6,0"
+                                          IsEnabled="False"
+                                          Clicked="BtnFavorite_Clicked" />
             <Button x:Name="BtnMute" Style="{StaticResource GhostIconButtonStyle}" Width="34" Height="34" Click="BtnMute_Click">
                 <TextBlock x:Name="IconVolume" Text="&#xE767;" FontSize="15" Foreground="#DCE1EE" />
             </Button>
