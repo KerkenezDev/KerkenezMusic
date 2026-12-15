@@ -479,7 +479,7 @@
                         <!-- Page 4: Diagnostics & About -->
                         <StackPanel x:Name="PageDiagnostics" Visibility="Collapsed">
                             <TextBlock x:Name="SecDiagTitle" Text="Diagnostics &amp; About" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,16" />
-                            <TextBlock x:Name="TxtAppVersion" Text="App Version: 1.0.0" FontSize="13.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                            <TextBlock x:Name="TxtAppVersion" Text="App Version: 0.2.0" FontSize="13.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,6" />
                             <TextBlock x:Name="TxtEngineVersion" Text="Audio Engine: libmpv" FontSize="13.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,16" />
                             <WrapPanel>
                                 <Button x:Name="BtnOpenAppData" Content="Open AppData Folder" Style="{StaticResource FrostedButtonStyle}" Margin="0,0,8,8" Click="BtnOpenAppData_Click" />

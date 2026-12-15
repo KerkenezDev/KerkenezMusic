@@ -27,7 +27,7 @@ public static class UninstallRegistrationService
                 }
             }
             catch { }
-            return "1.0.0";
+            return "0.2.0";
         }
     }
 

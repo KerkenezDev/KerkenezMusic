@@ -64,7 +64,7 @@ public sealed record DaemonDiagnostics
     public double WorkingSetMb { get; init; }
     public double PrivateMemoryMb { get; init; }
     public string LibMpvVersion { get; init; } = "";
-    public string AppVersion { get; init; } = "1.0.0";
+    public string AppVersion { get; init; } = KerkenezMusic.Core.Services.UninstallRegistrationService.CurrentVersion;
     public int LoadedAssemblyCount { get; init; }
     public IReadOnlyList<string> LoadedAssemblyNames { get; init; } = Array.Empty<string>();
 }

@@ -43,7 +43,7 @@ public sealed class AppSettings
     public bool AutoRadioOnQueueEnd { get; set; } = false;
 
     // Metadata
-    public string AppVersion { get; set; } = "1.0.0";
+    public string AppVersion { get; set; } = KerkenezMusic.Core.Services.UninstallRegistrationService.CurrentVersion;
 
     public static AppSettings CreateDefault() => new();
 
