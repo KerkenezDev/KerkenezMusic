@@ -300,6 +300,21 @@
                         <TextBlock x:Name="LblArtists" Grid.Column="2" Text="Artists" Margin="6,0,0,0" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
                     </Grid>
                 </Button>
+
+                <Button x:Name="BtnStats"
+                        Style="{StaticResource SidebarNavRowStyle}"
+                        Click="BtnStats_Click">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="4" />
+                            <ColumnDefinition Width="22" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="IndStats" Grid.Column="0" Width="3" Height="16" CornerRadius="1.5" Background="Transparent" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                        <TextBlock x:Name="IconStats" Grid.Column="1" Text="&#xE9D2;" FontSize="14.5" VerticalAlignment="Center" HorizontalAlignment="Left" Foreground="{StaticResource TextPrimaryBrush}" Margin="4,0,0,0" />
+                        <TextBlock x:Name="LblStats" Grid.Column="2" Text="Stats" Margin="6,0,0,0" VerticalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                    </Grid>
+                </Button>
             </StackPanel>
 
             <!-- Shared Sliding Navigation Indicator Pill -->

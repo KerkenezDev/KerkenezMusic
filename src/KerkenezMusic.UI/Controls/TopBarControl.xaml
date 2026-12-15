@@ -12,6 +12,15 @@
             </Grid.ColumnDefinitions>
 
             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                <Button x:Name="BtnBack"
+                        Style="{StaticResource GhostIconButtonStyle}"
+                        Width="30"
+                        Height="30"
+                        Margin="0,0,8,0"
+                        Visibility="Collapsed"
+                        Click="BtnBack_Click">
+                    <TextBlock x:Name="IconBack" Text="&#xE72B;" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
+                </Button>
                 <TextBlock x:Name="TxtHeader" Text="Library" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 <TextBlock x:Name="TxtSubtitle" Text="" FontSize="12" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="10,2,0,0" />
             </StackPanel>

@@ -8,6 +8,7 @@ public static class StringKeys
     public const string NavMixes = "NavMixes";
     public const string NavAlbums = "NavAlbums";
     public const string NavArtists = "NavArtists";
+    public const string NavStats = "NavStats";
     public const string NavSettings = "NavSettings";
     public const string NavAddFolder = "NavAddFolder";
     public const string NavSetRootFolder = "NavSetRootFolder";
@@ -109,6 +110,38 @@ public static class StringKeys
     public const string MixesTasteInsights = "MixesTasteInsights";
     public const string MixesTopArtists = "MixesTopArtists";
     public const string MixesTopGenres = "MixesTopGenres";
+
+    public const string StatsTitle = "StatsTitle";
+    public const string StatsPeriodLastWeek = "StatsPeriodLastWeek";
+    public const string StatsPeriodLast30Days = "StatsPeriodLast30Days";
+    public const string StatsPeriodLastYear = "StatsPeriodLastYear";
+    public const string StatsPeriodAllTime = "StatsPeriodAllTime";
+    public const string StatsArchivePlaceholder = "StatsArchivePlaceholder";
+    public const string StatsRankByTime = "StatsRankByTime";
+    public const string StatsRankByPlays = "StatsRankByPlays";
+    public const string StatsExcludeSkips = "StatsExcludeSkips";
+    public const string StatsKpiTotalTime = "StatsKpiTotalTime";
+    public const string StatsKpiTotalPlays = "StatsKpiTotalPlays";
+    public const string StatsKpiUniqueLibrary = "StatsKpiUniqueLibrary";
+    public const string StatsKpiPeakTime = "StatsKpiPeakTime";
+    public const string StatsTopArtists = "StatsTopArtists";
+    public const string StatsTopSongs = "StatsTopSongs";
+    public const string StatsSeeAsPlaylist = "StatsSeeAsPlaylist";
+    public const string StatsPlayTop20 = "StatsPlayTop20";
+    public const string StatsSaveTopPlaylist = "StatsSaveTopPlaylist";
+    public const string StatsTop20Badge = "StatsTop20Badge";
+    public const string StatsTop20TitleFormat = "StatsTop20TitleFormat";
+    public const string StatsEmptyTitle = "StatsEmptyTitle";
+    public const string StatsEmptySubtitle = "StatsEmptySubtitle";
+    public const string StatsPlaysCountFormat = "StatsPlaysCountFormat";
+    public const string StatsCompletedPctFormat = "StatsCompletedPctFormat";
+    public const string StatsArchiveBadge = "StatsArchiveBadge";
+    public const string StatsBackToStats = "StatsBackToStats";
+    public const string StatsOpenArtist = "StatsOpenArtist";
+    public const string StatsBucketMorning = "StatsBucketMorning";
+    public const string StatsBucketAfternoon = "StatsBucketAfternoon";
+    public const string StatsBucketEvening = "StatsBucketEvening";
+    public const string StatsBucketLateNight = "StatsBucketLateNight";
 
     public const string SettingsSecRecommendations = "SettingsSecRecommendations";
     public const string SettingsEnableTelemetry = "SettingsEnableTelemetry";

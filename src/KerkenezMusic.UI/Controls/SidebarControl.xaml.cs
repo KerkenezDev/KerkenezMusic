@@ -219,6 +219,7 @@ public partial class SidebarControl : UserControl
 
     public event Action? AlbumsSelected;
     public event Action? ArtistsSelected;
+    public event Action? StatsSelected;
     public event Action? SettingsSelected;
 
     public SidebarControl()
@@ -242,6 +243,7 @@ public partial class SidebarControl : UserControl
         ChevronMixes.FontFamily = IconFont;
         IconAlbums.FontFamily = IconFont;
         IconArtists.FontFamily = IconFont;
+        IconStats.FontFamily = IconFont;
         IconSettings.FontFamily = IconFont;
     }
 
@@ -259,6 +261,7 @@ public partial class SidebarControl : UserControl
         LblMixes.Text = Lang.T(StringKeys.NavMixes);
         LblAlbums.Text = Lang.T(StringKeys.NavAlbums);
         LblArtists.Text = Lang.T(StringKeys.NavArtists);
+        LblStats.Text = Lang.T(StringKeys.NavStats);
         LblSettings.Text = Lang.T(StringKeys.NavSettings);
 
         BtnFoldersHeader.ToolTip = _isCollapsed ? LblFolders.Text : null;
@@ -266,6 +269,7 @@ public partial class SidebarControl : UserControl
         BtnMixesHeader.ToolTip = _isCollapsed ? LblMixes.Text : null;
         BtnAlbums.ToolTip = _isCollapsed ? LblAlbums.Text : null;
         BtnArtists.ToolTip = _isCollapsed ? LblArtists.Text : null;
+        BtnStats.ToolTip = _isCollapsed ? LblStats.Text : null;
         BtnSettings.ToolTip = _isCollapsed ? LblSettings.Text : null;
         BtnAddFolder.ToolTip = _isCollapsed ? LblAddFolder.Text : null;
         BtnSetRootFolder.ToolTip = _isCollapsed ? LblSetRootFolder.Text : null;
@@ -283,11 +287,13 @@ public partial class SidebarControl : UserControl
         bool mixesActive = string.Equals(key, "mixes", StringComparison.OrdinalIgnoreCase);
         bool albumsActive = string.Equals(key, "albums", StringComparison.OrdinalIgnoreCase);
         bool artistsActive = string.Equals(key, "artists", StringComparison.OrdinalIgnoreCase);
+        bool statsActive = string.Equals(key, "stats", StringComparison.OrdinalIgnoreCase);
         bool setActive = string.Equals(key, "settings", StringComparison.OrdinalIgnoreCase);
 
         BtnMixesHeader.Background = mixesActive ? ActiveItemBg : Brushes.Transparent;
         BtnAlbums.Background = albumsActive ? ActiveItemBg : Brushes.Transparent;
         BtnArtists.Background = artistsActive ? ActiveItemBg : Brushes.Transparent;
+        BtnStats.Background = statsActive ? ActiveItemBg : Brushes.Transparent;
         BtnSettings.Background = setActive ? ActiveItemBg : Brushes.Transparent;
         IndSettings.Background = setActive ? ActiveBarBrush : Brushes.Transparent;
 
@@ -382,6 +388,8 @@ public partial class SidebarControl : UserControl
             return (BtnAlbums, DefaultAccentColor, 18);
         if (string.Equals(_activeSelectionKey, "artists", StringComparison.OrdinalIgnoreCase))
             return (BtnArtists, DefaultAccentColor, 18);
+        if (string.Equals(_activeSelectionKey, "stats", StringComparison.OrdinalIgnoreCase))
+            return (BtnStats, DefaultAccentColor, 18);
 
         if (_activeSelectionKey.StartsWith("folder:", StringComparison.OrdinalIgnoreCase))
         {
@@ -498,6 +506,7 @@ public partial class SidebarControl : UserControl
         BtnMixesChevron.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         LblAlbums.Visibility = labelVis;
         LblArtists.Visibility = labelVis;
+        LblStats.Visibility = labelVis;
         LblSettings.Visibility = labelVis;
 
         if (collapsed)
@@ -721,6 +730,12 @@ public partial class SidebarControl : UserControl
     {
         SetActiveKey("artists");
         ArtistsSelected?.Invoke();
+    }
+
+    private void BtnStats_Click(object sender, RoutedEventArgs e)
+    {
+        SetActiveKey("stats");
+        StatsSelected?.Invoke();
     }
 
     private void BtnSettings_Click(object sender, RoutedEventArgs e)

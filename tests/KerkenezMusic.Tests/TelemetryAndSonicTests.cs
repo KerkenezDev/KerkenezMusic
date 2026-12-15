@@ -3,6 +3,7 @@ using KerkenezMusic.Core.AudioAnalysis;
 using KerkenezMusic.Core.Library;
 using KerkenezMusic.Core.Models;
 using KerkenezMusic.Core.Recommendations;
+using Microsoft.Data.Sqlite;
 
 namespace KerkenezMusic.Tests;
 
@@ -151,6 +152,177 @@ public sealed class TelemetryAndSonicTests : IDisposable
         Assert.Empty(db.GetAllTrackStats());
         Assert.Empty(db.GetTrackCoOccurrences());
         Assert.Equal(0, db.GetTotalEventCount());
+    }
+
+    [Fact]
+    public void ListeningTelemetryDb_MonthlyArchiveAndPeriodStats_ComputeTopArtistsSongsAndTop20Cleanly()
+    {
+        var db = new ListeningTelemetryDb(_paths);
+        var now = new DateTimeOffset(2026, 12, 15, 20, 0, 0, TimeSpan.Zero);
+
+        var t1 = new TrackRef { TrackUri = "C:\\Music\\m1.flac", Title = "Pull Me Under", Artist = "Dream Theater", Album = "Images", DurationMs = 480_000, HasEmbeddedArt = true };
+        var t2 = new TrackRef { TrackUri = "C:\\Music\\m2.flac", Title = "Harvest", Artist = "Opeth", Album = "Blackwater Park", DurationMs = 360_000, HasEmbeddedArt = true };
+        var t3 = new TrackRef { TrackUri = "C:\\Music\\m3.flac", Title = "So What", Artist = "Miles Davis", Album = "Kind of Blue", DurationMs = 540_000, HasEmbeddedArt = true };
+        var catalog = new Dictionary<string, TrackRef>(StringComparer.OrdinalIgnoreCase)
+        {
+            [t1.TrackUri] = t1,
+            [t2.TrackUri] = t2,
+            [t3.TrackUri] = t3
+        };
+
+        void LogListen(TrackRef tr, DateTimeOffset endedUtc, long activeMs, PlaybackEndReason reason, TimeBucket bucket)
+        {
+            var ev = new TrackListeningEvent
+            {
+                TrackUri = tr.TrackUri,
+                Title = tr.Title,
+                Artist = tr.Artist,
+                Album = tr.Album,
+                DurationMs = tr.DurationMs,
+                ActivePlayMs = activeMs,
+                MaxPositionMs = activeMs,
+                EndReason = reason,
+                StartedUtc = endedUtc.AddMilliseconds(-activeMs),
+                EndedUtc = endedUtc,
+                TimeBucket = bucket
+            };
+            db.RecordEvent(ev, CompletionScorer.Evaluate(ev));
+        }
+
+        // Old archival month: 2024-03 (local mid-month)
+        var march2024 = new DateTimeOffset(2024, 3, 15, 18, 0, 0, TimeSpan.FromHours(3)).ToUniversalTime();
+        LogListen(t3, march2024, 500_000, PlaybackEndReason.Completed, TimeBucket.Evening);
+        LogListen(t3, march2024.AddHours(1), 450_000, PlaybackEndReason.Completed, TimeBucket.Evening);
+
+        // 18 days ago (inside Last30Days, outside LastWeek)
+        LogListen(t2, now.AddDays(-18), 350_000, PlaybackEndReason.Completed, TimeBucket.Afternoon);
+        LogListen(t2, now.AddDays(-18).AddHours(1), 350_000, PlaybackEndReason.Completed, TimeBucket.Afternoon);
+        LogListen(t2, now.AddDays(-18).AddHours(2), 350_000, PlaybackEndReason.Completed, TimeBucket.Afternoon);
+
+        // 2 days ago (inside LastWeek): t1 has higher total time, t2 has an early skip that should be excluded when ExcludeEarlySkips=true
+        LogListen(t1, now.AddDays(-2), 470_000, PlaybackEndReason.Completed, TimeBucket.LateNight);
+        LogListen(t1, now.AddDays(-1), 470_000, PlaybackEndReason.Completed, TimeBucket.LateNight);
+        LogListen(t2, now.AddDays(-1), 120_000, PlaybackEndReason.Completed, TimeBucket.Morning);
+        LogListen(t2, now.AddDays(-1).AddMinutes(5), 120_000, PlaybackEndReason.Completed, TimeBucket.Morning);
+        LogListen(t2, now.AddDays(-1).AddMinutes(10), 120_000, PlaybackEndReason.Completed, TimeBucket.Morning);
+        LogListen(t2, now.AddDays(-1).AddMinutes(15), 9_000, PlaybackEndReason.ManualNext, TimeBucket.Morning); // early skip
+
+        // LastWeek by PlayTime -> t1 (940s) beats t2 (360s)
+        var weekTime = db.QueryStats(new ListeningStatsRequest
+        {
+            PeriodKind = StatsPeriodKind.LastWeek,
+            RankBy = StatsRankMode.PlayTime,
+            ExcludeEarlySkips = true
+        }, uri => catalog.GetValueOrDefault(uri), now);
+
+        Assert.Equal(5, weekTime.TotalPlays); // early skip excluded
+        Assert.Equal("Dream Theater", weekTime.TopArtists[0].ArtistName);
+        Assert.Equal(t1.TrackUri, weekTime.TopTracks[0].Track.TrackUri);
+        Assert.Equal(TimeBucket.LateNight, weekTime.TimeBreakdown.PeakBucket);
+        Assert.Equal(2, weekTime.TopPlaylistTracks.Count);
+
+        // LastWeek by PlayCount -> t2 (3 plays) beats t1 (2 plays)
+        var weekCount = db.QueryStats(new ListeningStatsRequest
+        {
+            PeriodKind = StatsPeriodKind.LastWeek,
+            RankBy = StatsRankMode.PlayCount,
+            ExcludeEarlySkips = true
+        }, uri => catalog.GetValueOrDefault(uri), now);
+        Assert.Equal(t2.TrackUri, weekCount.TopTracks[0].Track.TrackUri);
+        Assert.Equal("Opeth", weekCount.TopArtists[0].ArtistName);
+
+        // Include early skips increases LastWeek play count
+        var weekWithSkips = db.QueryStats(new ListeningStatsRequest
+        {
+            PeriodKind = StatsPeriodKind.LastWeek,
+            ExcludeEarlySkips = false
+        }, uri => catalog.GetValueOrDefault(uri), now);
+        Assert.Equal(6, weekWithSkips.TotalPlays);
+
+        // Last30Days includes both 18-day and 2-day events
+        var last30 = db.QueryStats(new ListeningStatsRequest
+        {
+            PeriodKind = StatsPeriodKind.Last30Days
+        }, uri => catalog.GetValueOrDefault(uri), now);
+        Assert.Equal(8, last30.TotalPlays);
+        Assert.Equal("Opeth", last30.TopArtists[0].ArtistName);
+
+        // Monthly Archive 2024-03 returns Miles Davis without needing play_events scan
+        var marchStats = db.QueryStats(new ListeningStatsRequest
+        {
+            PeriodKind = StatsPeriodKind.Month,
+            YearMonth = "2024-03"
+        }, uri => catalog.GetValueOrDefault(uri), now);
+        Assert.True(marchStats.IsFromArchiveOnly);
+        Assert.Equal(2, marchStats.TotalPlays);
+        Assert.Equal("Miles Davis", marchStats.TopArtists[0].ArtistName);
+        Assert.Equal(t3.TrackUri, marchStats.TopPlaylistTracks[0].TrackUri);
+        Assert.Contains(marchStats.AvailableArchiveMonths, m => m.YearMonth == "2024-03");
+
+        // AllTime spans 2024-03 + 2026-11/12
+        var allTime = db.QueryStats(new ListeningStatsRequest
+        {
+            PeriodKind = StatsPeriodKind.AllTime
+        }, uri => catalog.GetValueOrDefault(uri), now);
+        Assert.Equal(10, allTime.TotalPlays);
+        Assert.Equal(3, allTime.UniqueTrackCount);
+
+        // ClearAll clears archives too
+        db.ClearAll();
+        var afterClear = db.QueryStats(new ListeningStatsRequest { PeriodKind = StatsPeriodKind.AllTime }, null, now);
+        Assert.Equal(0, afterClear.TotalPlays);
+        Assert.Empty(afterClear.AvailableArchiveMonths);
+    }
+
+    [Fact]
+    public void ListeningTelemetryDb_BackfillsMonthlyArchivesFromLegacyPlayEvents()
+    {
+        // Seed legacy play_events directly before ListeningTelemetryDb initializes monthly tables
+        using (var conn = new SqliteConnection($"Data Source={_paths.ListeningDbPath}"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE play_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    track_uri TEXT NOT NULL COLLATE NOCASE,
+                    ended_utc INTEGER NOT NULL,
+                    active_play_ms INTEGER NOT NULL,
+                    duration_ms INTEGER NOT NULL,
+                    effective_completion REAL NOT NULL,
+                    end_reason INTEGER NOT NULL,
+                    is_early_skip INTEGER NOT NULL,
+                    lyrics_finished INTEGER NOT NULL,
+                    seek_back_count INTEGER NOT NULL,
+                    time_bucket INTEGER NOT NULL,
+                    is_weekend INTEGER NOT NULL,
+                    source_kind TEXT NOT NULL
+                );
+                INSERT INTO play_events (
+                    track_uri, ended_utc, active_play_ms, duration_ms, effective_completion,
+                    end_reason, is_early_skip, lyrics_finished, seek_back_count, time_bucket, is_weekend, source_kind
+                ) VALUES (
+                    'C:\Music\legacy.flac', $ended, 210000, 220000, 0.95,
+                    0, 0, 0, 0, 2, 0, 'Folder'
+                );
+                """;
+            long marchTicks = new DateTimeOffset(2024, 3, 10, 19, 0, 0, TimeSpan.Zero).UtcTicks;
+            cmd.Parameters.AddWithValue("$ended", marchTicks);
+            cmd.ExecuteNonQuery();
+        }
+
+        var db = new ListeningTelemetryDb(_paths);
+        var march = db.QueryStats(new ListeningStatsRequest
+        {
+            PeriodKind = StatsPeriodKind.Month,
+            YearMonth = "2024-03"
+        }, _ => new TrackRef { TrackUri = @"C:\Music\legacy.flac", Title = "Legacy Track", Artist = "Legacy Artist" });
+
+        Assert.Equal(1, march.TotalPlays);
+        Assert.Equal(210_000, march.TotalListeningMs);
+        Assert.Single(march.TopArtists);
+        Assert.Equal("Legacy Artist", march.TopArtists[0].ArtistName);
+        Assert.Contains(march.AvailableArchiveMonths, m => m.YearMonth == "2024-03");
     }
 
     [Fact]

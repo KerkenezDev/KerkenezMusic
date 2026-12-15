@@ -15,6 +15,7 @@ public sealed class TurkishLanguage : BaseLanguage
         Set(StringKeys.NavMixes, "Karışımlar");
         Set(StringKeys.NavAlbums, "Albümler");
         Set(StringKeys.NavArtists, "Sanatçılar");
+        Set(StringKeys.NavStats, "İstatistikler");
         Set(StringKeys.NavSettings, "Ayarlar");
         Set(StringKeys.NavAddFolder, "Klasör Ekle");
         Set(StringKeys.NavSetRootFolder, "Kök Klasör Seç...");
@@ -116,6 +117,38 @@ public sealed class TurkishLanguage : BaseLanguage
         Set(StringKeys.MixesTasteInsights, "Dinleme Profili");
         Set(StringKeys.MixesTopArtists, "Öne Çıkan Sanatçılar");
         Set(StringKeys.MixesTopGenres, "Öne Çıkan Türler");
+
+        Set(StringKeys.StatsTitle, "Dinleme İstatistikleri");
+        Set(StringKeys.StatsPeriodLastWeek, "Son 7 Gün");
+        Set(StringKeys.StatsPeriodLast30Days, "Son 30 Gün");
+        Set(StringKeys.StatsPeriodLastYear, "Son 1 Yıl");
+        Set(StringKeys.StatsPeriodAllTime, "Tüm Zamanlar");
+        Set(StringKeys.StatsArchivePlaceholder, "Aylık Arşiv");
+        Set(StringKeys.StatsRankByTime, "Süreye Göre");
+        Set(StringKeys.StatsRankByPlays, "Çalmaya Göre");
+        Set(StringKeys.StatsExcludeSkips, "Atlananları Gizle");
+        Set(StringKeys.StatsKpiTotalTime, "Dinleme Süresi");
+        Set(StringKeys.StatsKpiTotalPlays, "Toplam Çalma");
+        Set(StringKeys.StatsKpiUniqueLibrary, "Keşfedilen");
+        Set(StringKeys.StatsKpiPeakTime, "En Aktif Zaman");
+        Set(StringKeys.StatsTopArtists, "En Çok Dinlenen Sanatçılar");
+        Set(StringKeys.StatsTopSongs, "En Çok Dinlenen Parçalar");
+        Set(StringKeys.StatsSeeAsPlaylist, "Çalma Listesi Olarak Gör");
+        Set(StringKeys.StatsPlayTop20, "İlk 20'yi Çal");
+        Set(StringKeys.StatsSaveTopPlaylist, "Çalma Listesi Olarak Kaydet");
+        Set(StringKeys.StatsTop20Badge, "EN İYİ 20 ÖZET");
+        Set(StringKeys.StatsTop20TitleFormat, "İlk 20 · {0}");
+        Set(StringKeys.StatsEmptyTitle, "Bu dönem için henüz dinleme verisi yok.");
+        Set(StringKeys.StatsEmptySubtitle, "Birkaç parça dinledikten sonra özet istatistiklerin, favori sanatçıların ve İlk 20 listen burada görünecek.");
+        Set(StringKeys.StatsPlaysCountFormat, "{0} çalma");
+        Set(StringKeys.StatsCompletedPctFormat, "%{0} tamamlandı");
+        Set(StringKeys.StatsArchiveBadge, "Aylık Arşiv");
+        Set(StringKeys.StatsBackToStats, "İstatistikler");
+        Set(StringKeys.StatsOpenArtist, "Sanatçıyı Aç");
+        Set(StringKeys.StatsBucketMorning, "Sabah");
+        Set(StringKeys.StatsBucketAfternoon, "Öğleden Sonra");
+        Set(StringKeys.StatsBucketEvening, "Akşam");
+        Set(StringKeys.StatsBucketLateNight, "Gece");
 
         Set(StringKeys.SettingsSecRecommendations, "Karışımlar, Telemetri ve Ses Analizi");
         Set(StringKeys.SettingsEnableTelemetry, "Yerel dinleme telemetrisini etkinleştir (Karışımlar ve Radyo için)");

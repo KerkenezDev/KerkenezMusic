@@ -1,3 +1,4 @@
+using System.Globalization;
 using KerkenezMusic.Core.Library;
 using KerkenezMusic.Core.Models;
 using Microsoft.Data.Sqlite;
@@ -93,9 +94,143 @@ public sealed class ListeningTelemetryDb
                     last_lyric_ms INTEGER NOT NULL,
                     line_count INTEGER NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS monthly_track_archive (
+                    year_month TEXT NOT NULL,
+                    track_uri TEXT NOT NULL COLLATE NOCASE,
+                    title TEXT NOT NULL,
+                    artist TEXT NOT NULL,
+                    play_count INTEGER NOT NULL,
+                    complete_count INTEGER NOT NULL,
+                    active_play_ms INTEGER NOT NULL,
+                    PRIMARY KEY (year_month, track_uri)
+                );
+                CREATE INDEX IF NOT EXISTS idx_monthly_track_ym ON monthly_track_archive(year_month);
+
+                CREATE TABLE IF NOT EXISTS monthly_summary_archive (
+                    year_month TEXT PRIMARY KEY,
+                    total_plays INTEGER NOT NULL,
+                    total_completes INTEGER NOT NULL,
+                    total_active_play_ms INTEGER NOT NULL,
+                    morning_ms INTEGER NOT NULL,
+                    afternoon_ms INTEGER NOT NULL,
+                    evening_ms INTEGER NOT NULL,
+                    late_night_ms INTEGER NOT NULL
+                );
                 """;
             cmd.ExecuteNonQuery();
+
+            BackfillMonthlyArchivesIfEmpty(conn);
         }
+    }
+
+    private static void BackfillMonthlyArchivesIfEmpty(SqliteConnection conn)
+    {
+        using var chkArch = conn.CreateCommand();
+        chkArch.CommandText = "SELECT COUNT(*) FROM monthly_summary_archive;";
+        if (Convert.ToInt64(chkArch.ExecuteScalar()) > 0) return;
+
+        using var chkEvents = conn.CreateCommand();
+        chkEvents.CommandText = "SELECT COUNT(*) FROM play_events;";
+        if (Convert.ToInt64(chkEvents.ExecuteScalar()) == 0) return;
+
+        var trackRollups = new Dictionary<(string Ym, string Uri), (int Plays, int Completes, long ActiveMs)>();
+        var monthRollups = new Dictionary<string, (int Plays, int Completes, long TotalMs, long MorningMs, long AfternoonMs, long EveningMs, long LateNightMs)>(StringComparer.Ordinal);
+
+        using (var sel = conn.CreateCommand())
+        {
+            sel.CommandText = """
+                SELECT track_uri, ended_utc, active_play_ms, effective_completion, time_bucket
+                FROM play_events
+                WHERE is_early_skip = 0
+                  AND (active_play_ms >= 5000 OR effective_completion >= 0.82);
+                """;
+            using var r = sel.ExecuteReader();
+            while (r.Read())
+            {
+                string uri = r.GetString(0);
+                long endedTicks = r.GetInt64(1);
+                long activeMs = Math.Max(0L, r.GetInt64(2));
+                double comp = r.GetDouble(3);
+                var bucket = (TimeBucket)r.GetInt32(4);
+
+                string ym = new DateTimeOffset(endedTicks, TimeSpan.Zero)
+                    .ToLocalTime()
+                    .ToString("yyyy-MM", CultureInfo.InvariantCulture);
+                int isComplete = comp >= 0.82 ? 1 : 0;
+
+                var tKey = (ym, uri.ToLowerInvariant());
+                if (trackRollups.TryGetValue(tKey, out var curT))
+                    trackRollups[tKey] = (curT.Plays + 1, curT.Completes + isComplete, curT.ActiveMs + activeMs);
+                else
+                    trackRollups[tKey] = (1, isComplete, activeMs);
+
+                var mCur = monthRollups.GetValueOrDefault(ym);
+                long mMs = bucket == TimeBucket.Morning ? activeMs : 0;
+                long aMs = bucket == TimeBucket.Afternoon ? activeMs : 0;
+                long eMs = bucket == TimeBucket.Evening ? activeMs : 0;
+                long lMs = bucket == TimeBucket.LateNight ? activeMs : 0;
+                monthRollups[ym] = (
+                    mCur.Plays + 1,
+                    mCur.Completes + isComplete,
+                    mCur.TotalMs + activeMs,
+                    mCur.MorningMs + mMs,
+                    mCur.AfternoonMs + aMs,
+                    mCur.EveningMs + eMs,
+                    mCur.LateNightMs + lMs);
+            }
+        }
+
+        if (monthRollups.Count == 0) return;
+
+        using var tx = conn.BeginTransaction();
+        foreach (var (key, val) in trackRollups)
+        {
+            using var insT = conn.CreateCommand();
+            insT.Transaction = tx;
+            insT.CommandText = """
+                INSERT INTO monthly_track_archive (year_month, track_uri, title, artist, play_count, complete_count, active_play_ms)
+                VALUES ($ym, $uri, '', '', $pc, $cc, $ms)
+                ON CONFLICT(year_month, track_uri) DO UPDATE SET
+                    play_count = monthly_track_archive.play_count + excluded.play_count,
+                    complete_count = monthly_track_archive.complete_count + excluded.complete_count,
+                    active_play_ms = monthly_track_archive.active_play_ms + excluded.active_play_ms;
+                """;
+            insT.Parameters.AddWithValue("$ym", key.Ym);
+            insT.Parameters.AddWithValue("$uri", key.Uri);
+            insT.Parameters.AddWithValue("$pc", val.Plays);
+            insT.Parameters.AddWithValue("$cc", val.Completes);
+            insT.Parameters.AddWithValue("$ms", val.ActiveMs);
+            insT.ExecuteNonQuery();
+        }
+
+        foreach (var (ym, val) in monthRollups)
+        {
+            using var insM = conn.CreateCommand();
+            insM.Transaction = tx;
+            insM.CommandText = """
+                INSERT INTO monthly_summary_archive (year_month, total_plays, total_completes, total_active_play_ms, morning_ms, afternoon_ms, evening_ms, late_night_ms)
+                VALUES ($ym, $pc, $cc, $ms, $m, $a, $e, $l)
+                ON CONFLICT(year_month) DO UPDATE SET
+                    total_plays = excluded.total_plays,
+                    total_completes = excluded.total_completes,
+                    total_active_play_ms = excluded.total_active_play_ms,
+                    morning_ms = excluded.morning_ms,
+                    afternoon_ms = excluded.afternoon_ms,
+                    evening_ms = excluded.evening_ms,
+                    late_night_ms = excluded.late_night_ms;
+                """;
+            insM.Parameters.AddWithValue("$ym", ym);
+            insM.Parameters.AddWithValue("$pc", val.Plays);
+            insM.Parameters.AddWithValue("$cc", val.Completes);
+            insM.Parameters.AddWithValue("$ms", val.TotalMs);
+            insM.Parameters.AddWithValue("$m", val.MorningMs);
+            insM.Parameters.AddWithValue("$a", val.AfternoonMs);
+            insM.Parameters.AddWithValue("$e", val.EveningMs);
+            insM.Parameters.AddWithValue("$l", val.LateNightMs);
+            insM.ExecuteNonQuery();
+        }
+        tx.Commit();
     }
 
     private SqliteConnection OpenConnection()
@@ -259,6 +394,63 @@ public sealed class ListeningTelemetryDb
                 ups.Parameters.AddWithValue("$es", eScore);
                 ups.Parameters.AddWithValue("$ls", lScore);
                 ups.ExecuteNonQuery();
+            }
+
+            if (!eval.IsEarlySkip && (eval.CountsAsCompleted || ev.ActivePlayMs >= 5_000 || eval.EffectiveCompletion >= 0.25))
+            {
+                string ym = ev.EndedUtc.ToLocalTime().ToString("yyyy-MM", CultureInfo.InvariantCulture);
+                long activeMs = Math.Max(0L, ev.ActivePlayMs);
+                int completeInc = eval.CountsAsCompleted ? 1 : 0;
+
+                using (var archT = conn.CreateCommand())
+                {
+                    archT.Transaction = tx;
+                    archT.CommandText = """
+                        INSERT INTO monthly_track_archive (
+                            year_month, track_uri, title, artist, play_count, complete_count, active_play_ms
+                        ) VALUES ($ym, $uri, $title, $artist, 1, $cc, $ms)
+                        ON CONFLICT(year_month, track_uri) DO UPDATE SET
+                            title = CASE WHEN excluded.title <> '' THEN excluded.title ELSE monthly_track_archive.title END,
+                            artist = CASE WHEN excluded.artist <> '' THEN excluded.artist ELSE monthly_track_archive.artist END,
+                            play_count = monthly_track_archive.play_count + 1,
+                            complete_count = monthly_track_archive.complete_count + excluded.complete_count,
+                            active_play_ms = monthly_track_archive.active_play_ms + excluded.active_play_ms;
+                        """;
+                    archT.Parameters.AddWithValue("$ym", ym);
+                    archT.Parameters.AddWithValue("$uri", ev.TrackUri);
+                    archT.Parameters.AddWithValue("$title", ev.Title ?? "");
+                    archT.Parameters.AddWithValue("$artist", ev.Artist ?? "");
+                    archT.Parameters.AddWithValue("$cc", completeInc);
+                    archT.Parameters.AddWithValue("$ms", activeMs);
+                    archT.ExecuteNonQuery();
+                }
+
+                using (var archS = conn.CreateCommand())
+                {
+                    archS.Transaction = tx;
+                    archS.CommandText = """
+                        INSERT INTO monthly_summary_archive (
+                            year_month, total_plays, total_completes, total_active_play_ms,
+                            morning_ms, afternoon_ms, evening_ms, late_night_ms
+                        ) VALUES ($ym, 1, $cc, $ms, $m, $a, $e, $l)
+                        ON CONFLICT(year_month) DO UPDATE SET
+                            total_plays = monthly_summary_archive.total_plays + 1,
+                            total_completes = monthly_summary_archive.total_completes + excluded.total_completes,
+                            total_active_play_ms = monthly_summary_archive.total_active_play_ms + excluded.total_active_play_ms,
+                            morning_ms = monthly_summary_archive.morning_ms + excluded.morning_ms,
+                            afternoon_ms = monthly_summary_archive.afternoon_ms + excluded.afternoon_ms,
+                            evening_ms = monthly_summary_archive.evening_ms + excluded.evening_ms,
+                            late_night_ms = monthly_summary_archive.late_night_ms + excluded.late_night_ms;
+                        """;
+                    archS.Parameters.AddWithValue("$ym", ym);
+                    archS.Parameters.AddWithValue("$cc", completeInc);
+                    archS.Parameters.AddWithValue("$ms", activeMs);
+                    archS.Parameters.AddWithValue("$m", ev.TimeBucket == TimeBucket.Morning ? activeMs : 0L);
+                    archS.Parameters.AddWithValue("$a", ev.TimeBucket == TimeBucket.Afternoon ? activeMs : 0L);
+                    archS.Parameters.AddWithValue("$e", ev.TimeBucket == TimeBucket.Evening ? activeMs : 0L);
+                    archS.Parameters.AddWithValue("$l", ev.TimeBucket == TimeBucket.LateNight ? activeMs : 0L);
+                    archS.ExecuteNonQuery();
+                }
             }
 
             if ((plays % 200) == 0)
@@ -435,6 +627,509 @@ public sealed class ListeningTelemetryDb
         return list;
     }
 
+    public ListeningStatsSnapshot QueryStats(
+        ListeningStatsRequest req,
+        Func<string, TrackRef?>? metadataResolver = null,
+        DateTimeOffset? nowUtcOverride = null)
+    {
+        DateTimeOffset nowUtc = nowUtcOverride ?? DateTimeOffset.UtcNow;
+        using var conn = OpenConnection();
+
+        var availableMonths = ReadAvailableArchiveMonths(conn);
+        var trackMap = new Dictionary<string, TrackAccum>(StringComparer.OrdinalIgnoreCase);
+
+        long totalListeningMs = 0;
+        int totalPlays = 0;
+        int totalCompletes = 0;
+        long morningMs = 0, afternoonMs = 0, eveningMs = 0, lateNightMs = 0;
+
+        bool isFromArchiveOnly = false;
+        string? resolvedYearMonth = null;
+        DateTimeOffset? periodStartUtc = null;
+        DateTimeOffset? periodEndUtc = nowUtc;
+
+        if (req.PeriodKind == StatsPeriodKind.Month)
+        {
+            isFromArchiveOnly = true;
+            resolvedYearMonth = !string.IsNullOrWhiteSpace(req.YearMonth)
+                ? req.YearMonth.Trim()
+                : (availableMonths.FirstOrDefault()?.YearMonth ?? nowUtc.ToLocalTime().ToString("yyyy-MM", CultureInfo.InvariantCulture));
+
+            if (TryParseYearMonth(resolvedYearMonth, out int y, out int m))
+            {
+                var localStart = new DateTimeOffset(new DateTime(y, m, 1, 0, 0, 0, DateTimeKind.Local));
+                periodStartUtc = localStart.ToUniversalTime();
+                periodEndUtc = localStart.AddMonths(1).ToUniversalTime();
+            }
+
+            AccumulateFromMonthlyArchive(
+                conn,
+                "WHERE year_month = $ym",
+                cmd => cmd.Parameters.AddWithValue("$ym", resolvedYearMonth),
+                trackMap,
+                ref totalPlays,
+                ref totalCompletes,
+                ref totalListeningMs,
+                ref morningMs,
+                ref afternoonMs,
+                ref eveningMs,
+                ref lateNightMs);
+        }
+        else if (req.PeriodKind == StatsPeriodKind.AllTime)
+        {
+            isFromArchiveOnly = true;
+            periodStartUtc = null;
+            periodEndUtc = nowUtc;
+
+            AccumulateFromMonthlyArchive(
+                conn,
+                "",
+                _ => { },
+                trackMap,
+                ref totalPlays,
+                ref totalCompletes,
+                ref totalListeningMs,
+                ref morningMs,
+                ref afternoonMs,
+                ref eveningMs,
+                ref lateNightMs);
+        }
+        else
+        {
+            int days = req.PeriodKind switch
+            {
+                StatsPeriodKind.LastWeek => 7,
+                StatsPeriodKind.LastYear => 365,
+                _ => 30
+            };
+            periodStartUtc = nowUtc.AddDays(-days);
+            long cutoffTicks = periodStartUtc.Value.UtcTicks;
+
+            AccumulateFromPlayEvents(
+                conn,
+                cutoffTicks,
+                req.ExcludeEarlySkips,
+                trackMap,
+                ref totalPlays,
+                ref totalCompletes,
+                ref totalListeningMs,
+                ref morningMs,
+                ref afternoonMs,
+                ref eveningMs,
+                ref lateNightMs);
+
+            if (req.PeriodKind == StatsPeriodKind.LastYear)
+            {
+                long? minEventTicks = GetEarliestPlayEventTicks(conn);
+                string cutoffYm = periodStartUtc.Value.ToLocalTime().ToString("yyyy-MM", CultureInfo.InvariantCulture);
+                string? minEventYm = minEventTicks.HasValue
+                    ? new DateTimeOffset(minEventTicks.Value, TimeSpan.Zero).ToLocalTime().ToString("yyyy-MM", CultureInfo.InvariantCulture)
+                    : null;
+
+                if (minEventYm == null)
+                {
+                    AccumulateFromMonthlyArchive(
+                        conn,
+                        "WHERE year_month >= $cutoffYm",
+                        cmd => cmd.Parameters.AddWithValue("$cutoffYm", cutoffYm),
+                        trackMap,
+                        ref totalPlays,
+                        ref totalCompletes,
+                        ref totalListeningMs,
+                        ref morningMs,
+                        ref afternoonMs,
+                        ref eveningMs,
+                        ref lateNightMs);
+                }
+                else if (minEventTicks!.Value > cutoffTicks && string.CompareOrdinal(cutoffYm, minEventYm) < 0)
+                {
+                    AccumulateFromMonthlyArchive(
+                        conn,
+                        "WHERE year_month >= $cutoffYm AND year_month < $minYm",
+                        cmd =>
+                        {
+                            cmd.Parameters.AddWithValue("$cutoffYm", cutoffYm);
+                            cmd.Parameters.AddWithValue("$minYm", minEventYm);
+                        },
+                        trackMap,
+                        ref totalPlays,
+                        ref totalCompletes,
+                        ref totalListeningMs,
+                        ref morningMs,
+                        ref afternoonMs,
+                        ref eveningMs,
+                        ref lateNightMs);
+                }
+            }
+        }
+
+        var resolvedTracks = new List<(TrackRef Track, TrackAccum Stats)>(trackMap.Count);
+        foreach (var acc in trackMap.Values)
+        {
+            TrackRef? indexed = metadataResolver?.Invoke(acc.TrackUri);
+            TrackRef track = indexed != null
+                ? indexed with { IsAvailable = File.Exists(acc.TrackUri) }
+                : new TrackRef
+                {
+                    TrackUri = acc.TrackUri,
+                    Title = !string.IsNullOrWhiteSpace(acc.Title) ? acc.Title : Path.GetFileNameWithoutExtension(acc.TrackUri),
+                    Artist = acc.Artist ?? "",
+                    IsAvailable = File.Exists(acc.TrackUri)
+                };
+            resolvedTracks.Add((track, acc));
+        }
+
+        Comparison<(TrackRef Track, TrackAccum Stats)> trackComparer = req.RankBy == StatsRankMode.PlayCount
+            ? (a, b) =>
+            {
+                int cmp = b.Stats.PlayCount.CompareTo(a.Stats.PlayCount);
+                if (cmp != 0) return cmp;
+                cmp = b.Stats.ActivePlayMs.CompareTo(a.Stats.ActivePlayMs);
+                return cmp != 0 ? cmp : b.Stats.CompleteCount.CompareTo(a.Stats.CompleteCount);
+            }
+            : (a, b) =>
+            {
+                int cmp = b.Stats.ActivePlayMs.CompareTo(a.Stats.ActivePlayMs);
+                if (cmp != 0) return cmp;
+                cmp = b.Stats.PlayCount.CompareTo(a.Stats.PlayCount);
+                return cmp != 0 ? cmp : b.Stats.CompleteCount.CompareTo(a.Stats.CompleteCount);
+            };
+        resolvedTracks.Sort(trackComparer);
+
+        var artistMap = new Dictionary<string, ArtistAccum>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (track, st) in resolvedTracks)
+        {
+            var artists = LibraryCatalogAggregator.ParseArtists(track);
+            foreach (string artist in artists)
+            {
+                if (!artistMap.TryGetValue(artist, out var aa))
+                {
+                    aa = new ArtistAccum(artist);
+                    artistMap[artist] = aa;
+                }
+                aa.PlayCount += st.PlayCount;
+                aa.CompleteCount += st.CompleteCount;
+                aa.ActivePlayMs += st.ActivePlayMs;
+                aa.TrackUris.Add(track.TrackUri);
+                if (string.IsNullOrEmpty(aa.CoverTrackUri) || (!aa.HasEmbeddedCover && track.HasEmbeddedArt))
+                {
+                    aa.CoverTrackUri = track.TrackUri;
+                    aa.HasEmbeddedCover = track.HasEmbeddedArt;
+                }
+            }
+        }
+
+        var sortedArtists = artistMap.Values.ToList();
+        sortedArtists.Sort(req.RankBy == StatsRankMode.PlayCount
+            ? (a, b) =>
+            {
+                int cmp = b.PlayCount.CompareTo(a.PlayCount);
+                return cmp != 0 ? cmp : b.ActivePlayMs.CompareTo(a.ActivePlayMs);
+            }
+            : (a, b) =>
+            {
+                int cmp = b.ActivePlayMs.CompareTo(a.ActivePlayMs);
+                return cmp != 0 ? cmp : b.PlayCount.CompareTo(a.PlayCount);
+            });
+
+        int limit = Math.Clamp(req.TopLimit, 5, 50);
+
+        double topTrackMetric = resolvedTracks.Count > 0
+            ? (req.RankBy == StatsRankMode.PlayCount ? resolvedTracks[0].Stats.PlayCount : resolvedTracks[0].Stats.ActivePlayMs)
+            : 0.0;
+        var topTracks = new List<TopTrackStat>(Math.Min(limit, resolvedTracks.Count));
+        for (int i = 0; i < Math.Min(limit, resolvedTracks.Count); i++)
+        {
+            var (t, st) = resolvedTracks[i];
+            double m = req.RankBy == StatsRankMode.PlayCount ? st.PlayCount : st.ActivePlayMs;
+            topTracks.Add(new TopTrackStat
+            {
+                Rank = i + 1,
+                Track = t,
+                PlayCount = st.PlayCount,
+                CompleteCount = st.CompleteCount,
+                TotalActivePlayMs = st.ActivePlayMs,
+                ShareRatio = topTrackMetric > 0 ? Math.Clamp(m / topTrackMetric, 0.0, 1.0) : 0.0
+            });
+        }
+
+        double topArtistMetric = sortedArtists.Count > 0
+            ? (req.RankBy == StatsRankMode.PlayCount ? sortedArtists[0].PlayCount : sortedArtists[0].ActivePlayMs)
+            : 0.0;
+        var topArtists = new List<TopArtistStat>(Math.Min(limit, sortedArtists.Count));
+        for (int i = 0; i < Math.Min(limit, sortedArtists.Count); i++)
+        {
+            var a = sortedArtists[i];
+            double m = req.RankBy == StatsRankMode.PlayCount ? a.PlayCount : a.ActivePlayMs;
+            topArtists.Add(new TopArtistStat
+            {
+                Rank = i + 1,
+                ArtistName = a.Name,
+                PlayCount = a.PlayCount,
+                CompleteCount = a.CompleteCount,
+                TotalActivePlayMs = a.ActivePlayMs,
+                UniqueTrackCount = a.TrackUris.Count,
+                CoverTrackUri = a.CoverTrackUri,
+                ShareRatio = topArtistMetric > 0 ? Math.Clamp(m / topArtistMetric, 0.0, 1.0) : 0.0
+            });
+        }
+
+        var topPlaylistTracks = resolvedTracks
+            .Take(20)
+            .Select(x => x.Track)
+            .ToList();
+
+        var coverUris = new List<string>(4);
+        var seenCoverKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var tr in topPlaylistTracks.OrderByDescending(t => t.HasEmbeddedArt))
+        {
+            string key = !string.IsNullOrWhiteSpace(tr.Album) ? tr.Album : tr.DisplayArtist;
+            if (seenCoverKeys.Add(key))
+            {
+                coverUris.Add(tr.TrackUri);
+                if (coverUris.Count == 4) break;
+            }
+        }
+        if (coverUris.Count == 0 && topPlaylistTracks.Count > 0)
+            coverUris.Add(topPlaylistTracks[0].TrackUri);
+
+        TimeBucket peakBucket = TimeBucket.Evening;
+        long peakVal = -1;
+        void CheckBucket(TimeBucket b, long val)
+        {
+            if (val > peakVal)
+            {
+                peakVal = val;
+                peakBucket = b;
+            }
+        }
+        CheckBucket(TimeBucket.Evening, eveningMs);
+        CheckBucket(TimeBucket.Afternoon, afternoonMs);
+        CheckBucket(TimeBucket.Morning, morningMs);
+        CheckBucket(TimeBucket.LateNight, lateNightMs);
+
+        return new ListeningStatsSnapshot
+        {
+            PeriodKind = req.PeriodKind,
+            YearMonth = resolvedYearMonth,
+            RankBy = req.RankBy,
+            ExcludeEarlySkips = req.ExcludeEarlySkips,
+            IsFromArchiveOnly = isFromArchiveOnly,
+            PeriodStartUtc = periodStartUtc,
+            PeriodEndUtc = periodEndUtc,
+            TotalListeningMs = totalListeningMs,
+            TotalPlays = totalPlays,
+            TotalCompletes = totalCompletes,
+            UniqueTrackCount = resolvedTracks.Count,
+            UniqueArtistCount = sortedArtists.Count,
+            CompletionRate = totalPlays > 0 ? Math.Clamp(totalCompletes / (double)totalPlays, 0.0, 1.0) : 0.0,
+            TimeBreakdown = new TimeOfDayBreakdown
+            {
+                MorningMs = morningMs,
+                AfternoonMs = afternoonMs,
+                EveningMs = eveningMs,
+                LateNightMs = lateNightMs,
+                PeakBucket = peakBucket
+            },
+            TopArtists = topArtists,
+            TopTracks = topTracks,
+            TopPlaylistTracks = topPlaylistTracks,
+            CoverTrackUris = coverUris,
+            AvailableArchiveMonths = availableMonths
+        };
+    }
+
+    private sealed class TrackAccum
+    {
+        public TrackAccum(string uri) => TrackUri = uri;
+        public string TrackUri { get; }
+        public string Title { get; set; } = "";
+        public string Artist { get; set; } = "";
+        public int PlayCount { get; set; }
+        public int CompleteCount { get; set; }
+        public long ActivePlayMs { get; set; }
+    }
+
+    private sealed class ArtistAccum
+    {
+        public ArtistAccum(string name) => Name = name;
+        public string Name { get; }
+        public int PlayCount { get; set; }
+        public int CompleteCount { get; set; }
+        public long ActivePlayMs { get; set; }
+        public HashSet<string> TrackUris { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public string CoverTrackUri { get; set; } = "";
+        public bool HasEmbeddedCover { get; set; }
+    }
+
+    private static List<ArchiveMonthInfo> ReadAvailableArchiveMonths(SqliteConnection conn)
+    {
+        var list = new List<ArchiveMonthInfo>();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT year_month, total_plays, total_active_play_ms
+            FROM monthly_summary_archive
+            ORDER BY year_month DESC;
+            """;
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            string ym = r.GetString(0);
+            if (TryParseYearMonth(ym, out int year, out int month))
+            {
+                list.Add(new ArchiveMonthInfo(ym, year, month, r.GetInt32(1), r.GetInt64(2)));
+            }
+        }
+        return list;
+    }
+
+    private static long? GetEarliestPlayEventTicks(SqliteConnection conn)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT MIN(ended_utc) FROM play_events;";
+        object? res = cmd.ExecuteScalar();
+        return res is null or DBNull ? null : Convert.ToInt64(res);
+    }
+
+    private static void AccumulateFromPlayEvents(
+        SqliteConnection conn,
+        long cutoffTicks,
+        bool excludeEarlySkips,
+        Dictionary<string, TrackAccum> trackMap,
+        ref int totalPlays,
+        ref int totalCompletes,
+        ref long totalListeningMs,
+        ref long morningMs,
+        ref long afternoonMs,
+        ref long eveningMs,
+        ref long lateNightMs)
+    {
+        string skipClause = excludeEarlySkips ? "AND is_early_skip = 0" : "";
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"""
+            SELECT track_uri, active_play_ms, effective_completion, time_bucket
+            FROM play_events
+            WHERE ended_utc >= $cutoff
+              AND (active_play_ms >= 5000 OR effective_completion >= 0.82)
+              {skipClause};
+            """;
+        cmd.Parameters.AddWithValue("$cutoff", cutoffTicks);
+
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            string uri = r.GetString(0);
+            long activeMs = Math.Max(0L, r.GetInt64(1));
+            double comp = r.GetDouble(2);
+            var bucket = (TimeBucket)r.GetInt32(3);
+            int completeInc = comp >= 0.82 ? 1 : 0;
+
+            if (!trackMap.TryGetValue(uri, out var acc))
+            {
+                acc = new TrackAccum(uri);
+                trackMap[uri] = acc;
+            }
+            acc.PlayCount++;
+            acc.CompleteCount += completeInc;
+            acc.ActivePlayMs += activeMs;
+
+            totalPlays++;
+            totalCompletes += completeInc;
+            totalListeningMs += activeMs;
+            switch (bucket)
+            {
+                case TimeBucket.Morning: morningMs += activeMs; break;
+                case TimeBucket.Afternoon: afternoonMs += activeMs; break;
+                case TimeBucket.Evening: eveningMs += activeMs; break;
+                case TimeBucket.LateNight: lateNightMs += activeMs; break;
+            }
+        }
+    }
+
+    private static void AccumulateFromMonthlyArchive(
+        SqliteConnection conn,
+        string whereClause,
+        Action<SqliteCommand> bindParams,
+        Dictionary<string, TrackAccum> trackMap,
+        ref int totalPlays,
+        ref int totalCompletes,
+        ref long totalListeningMs,
+        ref long morningMs,
+        ref long afternoonMs,
+        ref long eveningMs,
+        ref long lateNightMs)
+    {
+        using (var cmdSum = conn.CreateCommand())
+        {
+            cmdSum.CommandText = $"""
+                SELECT COALESCE(SUM(total_plays), 0),
+                       COALESCE(SUM(total_completes), 0),
+                       COALESCE(SUM(total_active_play_ms), 0),
+                       COALESCE(SUM(morning_ms), 0),
+                       COALESCE(SUM(afternoon_ms), 0),
+                       COALESCE(SUM(evening_ms), 0),
+                       COALESCE(SUM(late_night_ms), 0)
+                FROM monthly_summary_archive
+                {whereClause};
+                """;
+            bindParams(cmdSum);
+            using var r = cmdSum.ExecuteReader();
+            if (r.Read())
+            {
+                totalPlays += r.GetInt32(0);
+                totalCompletes += r.GetInt32(1);
+                totalListeningMs += r.GetInt64(2);
+                morningMs += r.GetInt64(3);
+                afternoonMs += r.GetInt64(4);
+                eveningMs += r.GetInt64(5);
+                lateNightMs += r.GetInt64(6);
+            }
+        }
+
+        using (var cmdTr = conn.CreateCommand())
+        {
+            cmdTr.CommandText = $"""
+                SELECT track_uri, title, artist, play_count, complete_count, active_play_ms
+                FROM monthly_track_archive
+                {whereClause};
+                """;
+            bindParams(cmdTr);
+            using var r = cmdTr.ExecuteReader();
+            while (r.Read())
+            {
+                string uri = r.GetString(0);
+                string title = r.GetString(1);
+                string artist = r.GetString(2);
+                int pc = r.GetInt32(3);
+                int cc = r.GetInt32(4);
+                long ms = Math.Max(0L, r.GetInt64(5));
+
+                if (!trackMap.TryGetValue(uri, out var acc))
+                {
+                    acc = new TrackAccum(uri);
+                    trackMap[uri] = acc;
+                }
+                if (string.IsNullOrWhiteSpace(acc.Title) && !string.IsNullOrWhiteSpace(title))
+                    acc.Title = title;
+                if (string.IsNullOrWhiteSpace(acc.Artist) && !string.IsNullOrWhiteSpace(artist))
+                    acc.Artist = artist;
+                acc.PlayCount += pc;
+                acc.CompleteCount += cc;
+                acc.ActivePlayMs += ms;
+            }
+        }
+    }
+
+    private static bool TryParseYearMonth(string? ym, out int year, out int month)
+    {
+        year = 0;
+        month = 0;
+        if (string.IsNullOrWhiteSpace(ym) || ym.Length != 7 || ym[4] != '-') return false;
+        return int.TryParse(ym.AsSpan(0, 4), NumberStyles.Integer, CultureInfo.InvariantCulture, out year) &&
+               int.TryParse(ym.AsSpan(5, 2), NumberStyles.Integer, CultureInfo.InvariantCulture, out month) &&
+               month is >= 1 and <= 12;
+    }
+
     public int GetTotalEventCount()
     {
         using var conn = OpenConnection();
@@ -505,6 +1200,8 @@ public sealed class ListeningTelemetryDb
                 DELETE FROM track_stats;
                 DELETE FROM co_occurrence;
                 DELETE FROM artist_co_occurrence;
+                DELETE FROM monthly_track_archive;
+                DELETE FROM monthly_summary_archive;
                 """;
             cmd.ExecuteNonQuery();
         }

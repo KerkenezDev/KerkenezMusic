@@ -32,6 +32,7 @@ public enum PlaybackEndReason
 public sealed record TrackListeningEvent
 {
     public string TrackUri { get; init; } = "";
+    public string Title { get; init; } = "";
     public string Artist { get; init; } = "";
     public string Album { get; init; } = "";
     public string SourceKind { get; init; } = "Folder";
@@ -123,7 +124,8 @@ public enum MixKind
     Daylist = 0,
     DailyMix = 1,
     Rediscover = 2,
-    Radio = 3
+    Radio = 3,
+    TopStats = 4
 }
 
 public sealed record GeneratedMix

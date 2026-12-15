@@ -1,0 +1,506 @@
+<UserControl x:Class="KerkenezMusic.UI.Views.StatsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:theme="clr-namespace:KerkenezMusic.UI.Theme"
+             Background="Transparent">
+    <Grid theme:FluentRevealBehavior.IsContainer="True">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Integrated Header + Date Selection & Utility Tools -->
+        <Border Grid.Row="0"
+                Background="{StaticResource ChromeTopBarBrush}"
+                BorderBrush="{StaticResource HairlineBorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="18,12,16,11">
+            <StackPanel>
+                <!-- Row 1: Title + Tools -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock x:Name="TxtHeaderIcon"
+                                   Text="&#xE9D2;"
+                                   FontSize="16"
+                                   Foreground="{StaticResource AccentBrush}"
+                                   VerticalAlignment="Center"
+                                   Margin="0,1,8,0" />
+                        <TextBlock x:Name="TxtTitle"
+                                   Text="Listening Stats"
+                                   FontSize="18"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                   VerticalAlignment="Center" />
+                        <TextBlock x:Name="TxtPeriodSubtitle"
+                                   Text=""
+                                   FontSize="12"
+                                   Foreground="{StaticResource TextMutedBrush}"
+                                   VerticalAlignment="Center"
+                                   Margin="12,2,0,0"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="BtnRankMode"
+                                Style="{StaticResource FrostedButtonStyle}"
+                                Height="30"
+                                Padding="10,0"
+                                Margin="0,0,6,0"
+                                Click="BtnRankMode_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="IconRankMode" Text="&#xE8CB;" FontSize="11.5" VerticalAlignment="Center" Margin="0,1,6,0" />
+                                <TextBlock x:Name="LblRankMode" Text="By Time" FontSize="12" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <ToggleButton x:Name="ToggleExcludeSkips"
+                                      Style="{StaticResource FrostedToggleChipStyle}"
+                                      Height="30"
+                                      Padding="10,0"
+                                      Margin="0,0,6,0"
+                                      IsChecked="True"
+                                      Checked="ToggleExcludeSkips_Changed"
+                                      Unchecked="ToggleExcludeSkips_Changed">
+                            <TextBlock x:Name="LblExcludeSkips" Text="Hide Skips" FontSize="12" VerticalAlignment="Center" />
+                        </ToggleButton>
+
+                        <Button x:Name="BtnRefresh"
+                                Style="{StaticResource GhostIconButtonStyle}"
+                                Width="30"
+                                Height="30"
+                                Click="BtnRefresh_Click">
+                            <TextBlock x:Name="IconRefresh" Text="&#xE72C;" FontSize="12" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Row 2: Date Range Chips + Monthly Archive Dropdown -->
+                <WrapPanel Orientation="Horizontal" Margin="0,10,0,0">
+                    <ToggleButton x:Name="ToggleLastWeek"
+                                  Style="{StaticResource FrostedToggleChipStyle}"
+                                  Height="30"
+                                  Padding="11,0"
+                                  Margin="0,0,6,2"
+                                  Click="PeriodChip_Click"
+                                  Tag="LastWeek" />
+                    <ToggleButton x:Name="ToggleLast30Days"
+                                  Style="{StaticResource FrostedToggleChipStyle}"
+                                  Height="30"
+                                  Padding="11,0"
+                                  Margin="0,0,6,2"
+                                  IsChecked="True"
+                                  Click="PeriodChip_Click"
+                                  Tag="Last30Days" />
+                    <ToggleButton x:Name="ToggleLastYear"
+                                  Style="{StaticResource FrostedToggleChipStyle}"
+                                  Height="30"
+                                  Padding="11,0"
+                                  Margin="0,0,6,2"
+                                  Click="PeriodChip_Click"
+                                  Tag="LastYear" />
+                    <ToggleButton x:Name="ToggleAllTime"
+                                  Style="{StaticResource FrostedToggleChipStyle}"
+                                  Height="30"
+                                  Padding="11,0"
+                                  Margin="0,0,10,2"
+                                  Click="PeriodChip_Click"
+                                  Tag="AllTime" />
+
+                    <ComboBox x:Name="CmbArchiveMonth"
+                              Width="188"
+                              Height="30"
+                              Margin="0,0,0,2"
+                              SelectionChanged="CmbArchiveMonth_SelectionChanged" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Main Scrollable Content -->
+        <ScrollViewer Grid.Row="1"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled"
+                      theme:OverscrollBehavior.IsEnabled="True"
+                      Padding="18,16,12,20">
+            <StackPanel>
+                <!-- Empty State -->
+                <StackPanel x:Name="EmptyStatePanel"
+                            Visibility="Collapsed"
+                            HorizontalAlignment="Center"
+                            Margin="0,64,0,64">
+                    <TextBlock x:Name="TxtEmptyIcon"
+                               Text="&#xE9D2;"
+                               FontSize="42"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               HorizontalAlignment="Center" />
+                    <TextBlock x:Name="TxtEmptyTitle"
+                               Text="No listening data for this period yet."
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource TextPrimaryBrush}"
+                               HorizontalAlignment="Center"
+                               Margin="0,12,0,4" />
+                    <TextBlock x:Name="TxtEmptySubtitle"
+                               Text="Play a few tracks and your Wrapped stats, top artists, and Top 20 playlist will appear here."
+                               FontSize="12.5"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               HorizontalAlignment="Center"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap"
+                               MaxWidth="420" />
+                </StackPanel>
+
+                <!-- Populated Wrapped Stats Body -->
+                <StackPanel x:Name="StatsContentPanel" Visibility="Collapsed">
+                    <!-- Wrapped KPI Strip -->
+                    <UniformGrid Columns="4" Margin="0,0,6,14">
+                        <Border Background="#4C12141E" BorderBrush="{StaticResource HairlineBorderBrush}" BorderThickness="1" CornerRadius="11" Padding="14,11" Margin="0,0,10,0">
+                            <StackPanel>
+                                <TextBlock x:Name="LblKpiTime" Text="Listening Time" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" />
+                                <TextBlock x:Name="TxtKpiTime" Text="0m" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0" />
+                                <TextBlock x:Name="TxtKpiTimeSub" Text="" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="#4C12141E" BorderBrush="{StaticResource HairlineBorderBrush}" BorderThickness="1" CornerRadius="11" Padding="14,11" Margin="0,0,10,0">
+                            <StackPanel>
+                                <TextBlock x:Name="LblKpiPlays" Text="Total Plays" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" />
+                                <TextBlock x:Name="TxtKpiPlays" Text="0" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0" />
+                                <TextBlock x:Name="TxtKpiPlaysSub" Text="" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="#4C12141E" BorderBrush="{StaticResource HairlineBorderBrush}" BorderThickness="1" CornerRadius="11" Padding="14,11" Margin="0,0,10,0">
+                            <StackPanel>
+                                <TextBlock x:Name="LblKpiUnique" Text="Explored" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" />
+                                <TextBlock x:Name="TxtKpiUnique" Text="0" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0" />
+                                <TextBlock x:Name="TxtKpiUniqueSub" Text="" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="#4C12141E" BorderBrush="{StaticResource HairlineBorderBrush}" BorderThickness="1" CornerRadius="11" Padding="14,11">
+                            <StackPanel>
+                                <TextBlock x:Name="LblKpiPeak" Text="Peak Vibe" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMutedBrush}" />
+                                <TextBlock x:Name="TxtKpiPeak" Text="Evening" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0" />
+                                <!-- 4-Segment Time-of-Day Distribution Bar -->
+                                <Grid x:Name="TimeDistBar" Height="4" Margin="0,8,0,0" ClipToBounds="True">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition x:Name="ColMorning" Width="1*" />
+                                        <ColumnDefinition x:Name="ColAfternoon" Width="1*" />
+                                        <ColumnDefinition x:Name="ColEvening" Width="1*" />
+                                        <ColumnDefinition x:Name="ColLateNight" Width="1*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Background="#38BDF8" CornerRadius="2,0,0,2" />
+                                    <Border Grid.Column="1" Background="#F59E0B" />
+                                    <Border Grid.Column="2" Background="#6C7CFF" />
+                                    <Border Grid.Column="3" Background="#E06C9F" CornerRadius="0,2,2,0" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+
+                    <!-- Two Side-by-Side Ranked Lists: Top Artists & Top Songs -->
+                    <Grid Margin="0,0,6,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Top Artists Card -->
+                        <Border Grid.Column="0"
+                                Background="#4C12141E"
+                                BorderBrush="{StaticResource HairlineBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Padding="14,12">
+                            <StackPanel>
+                                <DockPanel Margin="4,0,4,10">
+                                    <TextBlock x:Name="LblTopArtists"
+                                               DockPanel.Dock="Left"
+                                               Text="Most Listened Artists"
+                                               FontSize="14"
+                                               FontWeight="SemiBold"
+                                               Foreground="{StaticResource TextPrimaryBrush}" />
+                                    <TextBlock x:Name="TxtArtistsCountBadge"
+                                               DockPanel.Dock="Right"
+                                               HorizontalAlignment="Right"
+                                               FontSize="11.5"
+                                               Foreground="{StaticResource TextMutedBrush}"
+                                               VerticalAlignment="Center" />
+                                </DockPanel>
+
+                                <ItemsControl x:Name="ArtistsItemsControl">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border CornerRadius="8"
+                                                    Margin="0,1"
+                                                    Cursor="Hand"
+                                                    Tag="{Binding}"
+                                                    MouseLeftButtonUp="ArtistRow_MouseLeftButtonUp"
+                                                    ContextMenuOpening="ArtistRow_ContextMenuOpening">
+                                                <Border.ContextMenu>
+                                                    <ContextMenu />
+                                                </Border.ContextMenu>
+                                                <Grid>
+                                                    <Border CornerRadius="8"
+                                                            BorderThickness="1"
+                                                            IsHitTestVisible="False"
+                                                            theme:FluentRevealBehavior.IsRevealTarget="True" />
+                                                    <StackPanel Margin="8,7">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="26" />
+                                                                <ColumnDefinition Width="34" />
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+
+                                                            <TextBlock Grid.Column="0"
+                                                                       Text="{Binding RankText}"
+                                                                       FontSize="12"
+                                                                       FontWeight="{Binding RankWeight}"
+                                                                       Foreground="{Binding RankBrush}"
+                                                                       VerticalAlignment="Center"
+                                                                       HorizontalAlignment="Center" />
+
+                                                            <Border Grid.Column="1" Width="34" Height="34" CornerRadius="17" Background="#20FFFFFF" ClipToBounds="True" Margin="4,0,0,0">
+                                                                <Grid>
+                                                                    <TextBlock Text="&#xE77B;" FontFamily="{Binding IconFont, RelativeSource={RelativeSource AncestorType=UserControl}}" FontSize="13" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                                    <Image Source="{Binding CoverArt}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                                </Grid>
+                                                            </Border>
+
+                                                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="10,0,8,0">
+                                                                <TextBlock Text="{Binding ArtistName}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+                                                            </StackPanel>
+
+                                                            <TextBlock Grid.Column="3"
+                                                                       Text="{Binding PrimaryMetricText}"
+                                                                       FontSize="11.5"
+                                                                       FontWeight="Medium"
+                                                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                                                       VerticalAlignment="Center" />
+                                                        </Grid>
+
+                                                        <Border Height="2.5" Background="#16FFFFFF" CornerRadius="1.25" Margin="30,6,0,0" ClipToBounds="True">
+                                                            <Border Background="{StaticResource AccentBrush}" CornerRadius="1.25" RenderTransformOrigin="0,0.5">
+                                                                <Border.RenderTransform>
+                                                                    <ScaleTransform ScaleX="{Binding ShareRatio}" ScaleY="1" />
+                                                                </Border.RenderTransform>
+                                                            </Border>
+                                                        </Border>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Top Songs Card -->
+                        <Border Grid.Column="2"
+                                Background="#4C12141E"
+                                BorderBrush="{StaticResource HairlineBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Padding="14,12">
+                            <StackPanel>
+                                <DockPanel Margin="4,0,4,10">
+                                    <TextBlock x:Name="LblTopSongs"
+                                               DockPanel.Dock="Left"
+                                               Text="Most Listened Songs"
+                                               FontSize="14"
+                                               FontWeight="SemiBold"
+                                               Foreground="{StaticResource TextPrimaryBrush}" />
+                                    <TextBlock x:Name="TxtSongsCountBadge"
+                                               DockPanel.Dock="Right"
+                                               HorizontalAlignment="Right"
+                                               FontSize="11.5"
+                                               Foreground="{StaticResource TextMutedBrush}"
+                                               VerticalAlignment="Center" />
+                                </DockPanel>
+
+                                <ItemsControl x:Name="SongsItemsControl">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border CornerRadius="8"
+                                                    Margin="0,1"
+                                                    Cursor="Hand"
+                                                    Tag="{Binding}"
+                                                    MouseLeftButtonDown="SongRow_MouseLeftButtonDown"
+                                                    ContextMenuOpening="SongRow_ContextMenuOpening">
+                                                <Border.ContextMenu>
+                                                    <ContextMenu />
+                                                </Border.ContextMenu>
+                                                <Grid>
+                                                    <Border CornerRadius="8"
+                                                            BorderThickness="1"
+                                                            IsHitTestVisible="False"
+                                                            theme:FluentRevealBehavior.IsRevealTarget="True" />
+                                                    <StackPanel Margin="8,7">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="26" />
+                                                                <ColumnDefinition Width="34" />
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+
+                                                            <TextBlock Grid.Column="0"
+                                                                       Text="{Binding RankText}"
+                                                                       FontSize="12"
+                                                                       FontWeight="{Binding RankWeight}"
+                                                                       Foreground="{Binding RankBrush}"
+                                                                       VerticalAlignment="Center"
+                                                                       HorizontalAlignment="Center" />
+
+                                                            <Border Grid.Column="1" Width="34" Height="34" CornerRadius="5" Background="#20FFFFFF" ClipToBounds="True" Margin="4,0,0,0">
+                                                                <Grid>
+                                                                    <TextBlock Text="&#xE8D6;" FontFamily="{Binding IconFont, RelativeSource={RelativeSource AncestorType=UserControl}}" FontSize="13" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                                    <Image Source="{Binding CoverArt}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                                </Grid>
+                                                            </Border>
+
+                                                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="10,0,8,0">
+                                                                <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Text="{Binding Artist}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+                                                            </StackPanel>
+
+                                                            <StackPanel Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                                                <TextBlock Text="{Binding PrimaryMetricText}" FontSize="11.5" FontWeight="Medium" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Right" />
+                                                                <TextBlock Text="{Binding SecondaryMetricText}" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Right" />
+                                                            </StackPanel>
+                                                        </Grid>
+
+                                                        <Border Height="2.5" Background="#16FFFFFF" CornerRadius="1.25" Margin="30,6,0,0" ClipToBounds="True">
+                                                            <Border Background="#38BDF8" CornerRadius="1.25" RenderTransformOrigin="0,0.5">
+                                                                <Border.RenderTransform>
+                                                                    <ScaleTransform ScaleX="{Binding ShareRatio}" ScaleY="1" />
+                                                                </Border.RenderTransform>
+                                                            </Border>
+                                                        </Border>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Bottom "See as a Playlist" Wrapped Card (Top 20 of Selected Period) -->
+                    <Border x:Name="PlaylistPromoBorder"
+                            Visibility="Collapsed"
+                            CornerRadius="14"
+                            BorderBrush="#2CFFFFFF"
+                            BorderThickness="1"
+                            Margin="0,0,6,8">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#66162238" Offset="0.0" />
+                                <GradientStop Color="#7212141E" Offset="1.0" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Grid>
+                            <Border CornerRadius="14"
+                                    BorderThickness="1"
+                                    IsHitTestVisible="False"
+                                    theme:FluentRevealBehavior.IsRevealTarget="True" />
+                            <Grid Margin="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- 104x104 2x2 Cover Collage -->
+                                <Border Grid.Column="0"
+                                        Width="104"
+                                        Height="104"
+                                        CornerRadius="10"
+                                        Background="#20FFFFFF"
+                                        ClipToBounds="True"
+                                        Margin="0,0,18,0"
+                                        VerticalAlignment="Center">
+                                    <Grid>
+                                        <TextBlock x:Name="PromoFallbackIcon"
+                                                   Text="&#xE8FD;"
+                                                   FontSize="34"
+                                                   Foreground="#55FFFFFF"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                        <Image x:Name="PromoSingleImg" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        <Grid x:Name="PromoMosaicGrid" Visibility="Collapsed">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="*" />
+                                                <RowDefinition Height="*" />
+                                            </Grid.RowDefinitions>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Image x:Name="PromoImg0" Grid.Row="0" Grid.Column="0" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                            <Image x:Name="PromoImg1" Grid.Row="0" Grid.Column="1" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                            <Image x:Name="PromoImg2" Grid.Row="1" Grid.Column="0" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                            <Image x:Name="PromoImg3" Grid.Row="1" Grid.Column="1" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        </Grid>
+                                        <Border BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="10" IsHitTestVisible="False" />
+                                    </Grid>
+                                </Border>
+
+                                <!-- Text + Playable Playlist Actions -->
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <Border HorizontalAlignment="Left"
+                                            Background="#386C7CFF"
+                                            BorderBrush="#668E9CFF"
+                                            BorderThickness="1"
+                                            CornerRadius="5"
+                                            Padding="7,2"
+                                            Margin="0,0,0,6">
+                                        <TextBlock x:Name="TxtPromoBadge" Text="TOP 20 WRAPPED" FontSize="10" FontWeight="Bold" Foreground="#DCE2FF" />
+                                    </Border>
+
+                                    <TextBlock x:Name="TxtPromoTitle"
+                                               Text="Top 20"
+                                               FontSize="19"
+                                               FontWeight="Bold"
+                                               Foreground="{StaticResource TextPrimaryBrush}"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="TxtPromoMeta"
+                                               Text=""
+                                               FontSize="12"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               Margin="0,2,0,0" />
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,11,0,0">
+                                        <Button x:Name="BtnSeeAsPlaylist"
+                                                Style="{StaticResource AccentButtonStyle}"
+                                                Padding="13,5"
+                                                Margin="0,0,8,0"
+                                                Click="BtnSeeAsPlaylist_Click" />
+                                        <Button x:Name="BtnPlayTop20"
+                                                Style="{StaticResource FrostedButtonStyle}"
+                                                Padding="12,5"
+                                                Margin="0,0,8,0"
+                                                Click="BtnPlayTop20_Click" />
+                                        <Button x:Name="BtnSaveTopPlaylist"
+                                                Style="{StaticResource FrostedButtonStyle}"
+                                                Padding="12,5"
+                                                Click="BtnSaveTopPlaylist_Click" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

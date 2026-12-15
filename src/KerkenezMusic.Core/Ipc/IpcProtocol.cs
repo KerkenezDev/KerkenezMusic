@@ -101,6 +101,7 @@ public static class IpcCommands
     public const string StartRadio = "start_radio";
     public const string SetAutoRadio = "set_auto_radio";
     public const string GetTelemetryStats = "get_telemetry_stats";
+    public const string GetListeningStats = "get_listening_stats";
     public const string ClearListeningHistory = "clear_listening_history";
     public const string ReanalyzeSonicFeatures = "reanalyze_sonic_features";
 }

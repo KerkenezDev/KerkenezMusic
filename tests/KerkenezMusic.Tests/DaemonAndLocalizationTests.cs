@@ -159,6 +159,19 @@ public sealed class DaemonAndLocalizationTests : IDisposable
         Assert.True(getFavResp.Ok);
         var favUris = getFavResp.Payload!.Value.Deserialize<List<string>>(IpcJson.Options)!;
         Assert.Contains(favSong, favUris);
+
+        var statsReq = new IpcEnvelope
+        {
+            Kind = "request",
+            Id = "stats1",
+            Command = IpcCommands.GetListeningStats,
+            Payload = JsonSerializer.SerializeToElement(new ListeningStatsRequest { PeriodKind = StatsPeriodKind.Last30Days }, IpcJson.Options)
+        };
+        await writer.WriteLineAsync(JsonSerializer.Serialize(statsReq, IpcJson.Options));
+        var statsResp = await ReadResponseAsync(reader, "stats1");
+        Assert.True(statsResp.Ok);
+        var statsSnap = statsResp.Payload!.Value.Deserialize<ListeningStatsSnapshot>(IpcJson.Options)!;
+        Assert.Equal(StatsPeriodKind.Last30Days, statsSnap.PeriodKind);
     }
 
     [Fact]

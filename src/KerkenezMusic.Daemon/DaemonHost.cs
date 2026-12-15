@@ -997,6 +997,10 @@ public sealed class DaemonHost : IDisposable
             case IpcCommands.GetTelemetryStats:
                 return BuildTasteInsightsSnapshot();
 
+            case IpcCommands.GetListeningStats:
+                var statsReq = Deserialize<ListeningStatsRequest>(payload) ?? new ListeningStatsRequest();
+                return _listeningDb.QueryStats(statsReq, _indexDb.GetByPath, DateTimeOffset.UtcNow);
+
             case IpcCommands.ClearListeningHistory:
                 _listeningDb.ClearAll();
                 InvalidateMixCache();
@@ -1167,6 +1171,7 @@ public sealed class DaemonHost : IDisposable
         var ev = new TrackListeningEvent
         {
             TrackUri = session.Track.TrackUri,
+            Title = session.Track.DisplayTitle,
             Artist = session.Track.Artist,
             Album = session.Track.Album,
             SourceKind = session.SourceKind,

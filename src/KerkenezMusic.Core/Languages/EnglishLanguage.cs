@@ -15,6 +15,7 @@ public sealed class EnglishLanguage : BaseLanguage
         Set(StringKeys.NavMixes, "Mixes");
         Set(StringKeys.NavAlbums, "Albums");
         Set(StringKeys.NavArtists, "Artists");
+        Set(StringKeys.NavStats, "Stats");
         Set(StringKeys.NavSettings, "Settings");
         Set(StringKeys.NavAddFolder, "Add Folder");
         Set(StringKeys.NavSetRootFolder, "Set Root Folder...");
@@ -116,6 +117,38 @@ public sealed class EnglishLanguage : BaseLanguage
         Set(StringKeys.MixesTasteInsights, "Taste Insights");
         Set(StringKeys.MixesTopArtists, "Top Artists");
         Set(StringKeys.MixesTopGenres, "Top Genres");
+
+        Set(StringKeys.StatsTitle, "Listening Stats");
+        Set(StringKeys.StatsPeriodLastWeek, "Last 7 Days");
+        Set(StringKeys.StatsPeriodLast30Days, "Last 30 Days");
+        Set(StringKeys.StatsPeriodLastYear, "Last Year");
+        Set(StringKeys.StatsPeriodAllTime, "All Time");
+        Set(StringKeys.StatsArchivePlaceholder, "Monthly Archive");
+        Set(StringKeys.StatsRankByTime, "By Time");
+        Set(StringKeys.StatsRankByPlays, "By Plays");
+        Set(StringKeys.StatsExcludeSkips, "Hide Skips");
+        Set(StringKeys.StatsKpiTotalTime, "Listening Time");
+        Set(StringKeys.StatsKpiTotalPlays, "Total Plays");
+        Set(StringKeys.StatsKpiUniqueLibrary, "Explored");
+        Set(StringKeys.StatsKpiPeakTime, "Peak Vibe");
+        Set(StringKeys.StatsTopArtists, "Most Listened Artists");
+        Set(StringKeys.StatsTopSongs, "Most Listened Songs");
+        Set(StringKeys.StatsSeeAsPlaylist, "See as a Playlist");
+        Set(StringKeys.StatsPlayTop20, "Play Top 20");
+        Set(StringKeys.StatsSaveTopPlaylist, "Save as Playlist");
+        Set(StringKeys.StatsTop20Badge, "TOP 20 WRAPPED");
+        Set(StringKeys.StatsTop20TitleFormat, "Top 20 · {0}");
+        Set(StringKeys.StatsEmptyTitle, "No listening data for this period yet.");
+        Set(StringKeys.StatsEmptySubtitle, "Play a few tracks and your Wrapped stats, top artists, and Top 20 playlist will appear here.");
+        Set(StringKeys.StatsPlaysCountFormat, "{0} plays");
+        Set(StringKeys.StatsCompletedPctFormat, "{0}% completed");
+        Set(StringKeys.StatsArchiveBadge, "Monthly Archive");
+        Set(StringKeys.StatsBackToStats, "Stats");
+        Set(StringKeys.StatsOpenArtist, "Open Artist");
+        Set(StringKeys.StatsBucketMorning, "Morning");
+        Set(StringKeys.StatsBucketAfternoon, "Afternoon");
+        Set(StringKeys.StatsBucketEvening, "Evening");
+        Set(StringKeys.StatsBucketLateNight, "Late Night");
 
         Set(StringKeys.SettingsSecRecommendations, "Mixes, Telemetry & Sonic Analysis");
         Set(StringKeys.SettingsEnableTelemetry, "Enable local listening telemetry (powers Daily Mixes, Daylist & Radio)");

@@ -21,7 +21,7 @@ namespace KerkenezMusic.UI;
 
 public partial class MainWindow
 {
-    private enum MiddleViewKind { TrackList, MixesHub, Albums, Artists, Settings }
+    private enum MiddleViewKind { TrackList, MixesHub, Albums, Artists, Stats, Settings }
 
     private static readonly CubicEase ExpandEase = new() { EasingMode = EasingMode.EaseOut };
 
@@ -31,6 +31,7 @@ public partial class MainWindow
     private readonly TrackListView _trackListView = new();
     private readonly LibraryBrowseView _browseView = new();
     private readonly MixesOverviewView _mixesHubView = new();
+    private readonly StatsView _statsView = new();
 
     private ExpandedNowPlayingView? _expandedView;
     private Control? _settingsView;
@@ -57,6 +58,7 @@ public partial class MainWindow
         _trackListView.SetThumbnailCache(_thumbCache);
         _browseView.SetThumbnailCache(_thumbCache);
         _mixesHubView.SetThumbnailCache(_thumbCache);
+        _statsView.SetThumbnailCache(_thumbCache);
         _queuePanel.SetThumbnailCache(_thumbCache);
 
         TopBarHost.Content = _topBar;
@@ -81,7 +83,27 @@ public partial class MainWindow
         Sidebar.MixesRefreshRequested += async () => await RefreshMixesAsync(forceRefresh: true);
         Sidebar.AlbumsSelected += async () => await OpenCatalogBrowseViewAsync(CatalogBrowseKind.Albums);
         Sidebar.ArtistsSelected += async () => await OpenCatalogBrowseViewAsync(CatalogBrowseKind.Artists);
+        Sidebar.StatsSelected += async () => await OpenStatsViewAsync();
         Sidebar.SettingsSelected += () => OpenSettingsView();
+
+        // StatsView
+        _statsView.QueryStatsRequested += async req =>
+            await _ipc.SendAsync<ListeningStatsSnapshot>(IpcCommands.GetListeningStats, req) ?? new ListeningStatsSnapshot();
+        _statsView.SeeAsPlaylistRequested += async mix => await OpenStatsPlaylistViewAsync(mix);
+        _statsView.SaveAsPlaylistRequested += async mix => await SaveMixAsPlaylistInteractiveAsync(mix);
+        _statsView.PlayTracksRequested += async (tracks, idx, label, kind) =>
+            await EnqueueCustomSourceAsync(tracks, QueueInsertMode.PlayNow, idx, label, kind);
+        _statsView.EnqueueTracksRequested += async (tracks, mode, label, kind) =>
+            await EnqueueCustomSourceAsync(tracks, mode, 0, label, kind);
+        _statsView.OpenArtistRequested += async artistName =>
+        {
+            await OpenCatalogBrowseViewAsync(CatalogBrowseKind.Artists);
+            _browseView.TryOpenDetailByTitle(artistName);
+        };
+        _statsView.ArtistRadioRequested += async artistName =>
+            await StartRadioInteractiveAsync(Array.Empty<string>(), artistName, "Artist");
+        _statsView.StartTrackRadioRequested += async (tracks, label, kind) =>
+            await StartRadioInteractiveAsync(tracks.Select(t => t.TrackUri).ToList(), label, kind);
 
         // Mixes Hub
         _mixesHubView.MixSelected += async m =>
@@ -133,6 +155,7 @@ public partial class MainWindow
         _bottomBar.ExpandToggleClicked += ToggleExpandedNowPlaying;
 
         // Top bar
+        _topBar.BackClicked += async () => await OpenStatsViewAsync();
         _topBar.ToggleQueueClicked += () => SetQueuePanelVisible(!_isQueueVisible);
         _topBar.SearchChanged += async (q, allLocal) => await ApplySearchAndSortAsync(q, allLocal);
         _topBar.SortChanged += (_, _) => ApplyFilterAndSortToCurrentTracks();
@@ -565,6 +588,43 @@ public partial class MainWindow
         return Task.CompletedTask;
     }
 
+    public async Task OpenStatsViewAsync()
+    {
+        CollapseExpandedIfOpen();
+        _activeViewKind = MiddleViewKind.Stats;
+        _activeFolder = null;
+        _activePlaylist = null;
+        _activeMix = null;
+        Sidebar.SetActiveKey("stats");
+        TopBarBorder.Visibility = Visibility.Collapsed;
+        MiddleWorkspaceBorder.Visibility = Visibility.Visible;
+        MiddleContentHost.Visibility = Visibility.Visible;
+        MiddleContentHost.Content = _statsView;
+
+        await _statsView.RefreshAsync();
+    }
+
+    public Task OpenStatsPlaylistViewAsync(GeneratedMix statsPlaylist)
+    {
+        CollapseExpandedIfOpen();
+        _activeViewKind = MiddleViewKind.TrackList;
+        _activeFolder = null;
+        _activePlaylist = null;
+        _activeMix = statsPlaylist;
+        Sidebar.SetActiveKey("stats");
+        TopBarBorder.Visibility = Visibility.Visible;
+        MiddleWorkspaceBorder.Visibility = Visibility.Visible;
+        MiddleContentHost.Visibility = Visibility.Visible;
+        MiddleContentHost.Content = _trackListView;
+
+        _loadedViewTracks = statsPlaylist.Tracks;
+        _loadedViewPositions = Enumerable.Range(0, statsPlaylist.Tracks.Count).ToArray();
+        string countText = string.Format(Lang.T(StringKeys.BrowseTracksCount), statsPlaylist.Tracks.Count);
+        _topBar.SetHeader(statsPlaylist.Title, $"{countText} · {statsPlaylist.Subtitle}", showQuickActions: true, showSaveMixButton: true, showBackButton: true);
+        ApplyFilterAndSortToCurrentTracks();
+        return Task.CompletedTask;
+    }
+
     private async Task RefreshMixesAsync(bool forceRefresh)
     {
         try
@@ -594,7 +654,11 @@ public partial class MainWindow
     partial void OnMixesChangedEvent()
     {
         if (_chromeInitialized)
+        {
             _ = RefreshMixesAsync(forceRefresh: false);
+            if (_activeViewKind == MiddleViewKind.Stats)
+                _ = _statsView.RefreshAsync();
+        }
     }
 
     partial void OnLibraryListsRefreshed()
@@ -913,6 +977,12 @@ public partial class MainWindow
             e.Handled = true;
             return;
         }
+        if (e.Key == Key.Escape && _activeViewKind == MiddleViewKind.TrackList && _activeMix?.Kind == MixKind.TopStats)
+        {
+            _ = OpenStatsViewAsync();
+            e.Handled = true;
+            return;
+        }
 
         if (typingInInput) return;
 
@@ -985,6 +1055,7 @@ public partial class MainWindow
         _trackListView.ApplyLocalization();
         _browseView.ApplyLocalization();
         _mixesHubView.ApplyLocalization();
+        _statsView.ApplyLocalization();
         if (_loadedMixes.Count > 0)
         {
             _loadedMixes = _loadedMixes

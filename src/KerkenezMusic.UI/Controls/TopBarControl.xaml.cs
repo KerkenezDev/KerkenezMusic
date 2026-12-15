@@ -27,6 +27,7 @@ public partial class TopBarControl : UserControl
     public event Action? MixIntoQueueClicked;
     public event Action? SaveMixPlaylistClicked;
     public event Action? ToggleQueueClicked;
+    public event Action? BackClicked;
 
     public string SearchQuery => TxtSearch.Text.Trim();
     public bool IsAllLocalSearch => BtnAllLocal.IsChecked == true;
@@ -37,6 +38,7 @@ public partial class TopBarControl : UserControl
     {
         InitializeComponent();
         var font = IconFontHelper.GetIconFontFamily();
+        IconBack.FontFamily = font;
         IconSortDir.FontFamily = font;
         IconQueue.FontFamily = font;
         PopulateSortItems();
@@ -68,14 +70,16 @@ public partial class TopBarControl : UserControl
         BtnMixQueue.Content = Lang.T(StringKeys.TopMixIntoQueue);
         BtnSaveMixPlaylist.Content = Lang.T(StringKeys.MixesSaveAsPlaylist);
         BtnToggleQueue.ToolTip = Lang.T(StringKeys.TopQueueToggle);
+        BtnBack.ToolTip = Lang.T(StringKeys.StatsBackToStats);
     }
 
-    public void SetHeader(string title, string subtitle = "", bool showQuickActions = true, bool showSaveMixButton = false)
+    public void SetHeader(string title, string subtitle = "", bool showQuickActions = true, bool showSaveMixButton = false, bool showBackButton = false)
     {
         TxtHeader.Text = title;
         TxtSubtitle.Text = subtitle;
         PanelQuickActions.Visibility = showQuickActions ? Visibility.Visible : Visibility.Collapsed;
         BtnSaveMixPlaylist.Visibility = showQuickActions && showSaveMixButton ? Visibility.Visible : Visibility.Collapsed;
+        BtnBack.Visibility = showBackButton ? Visibility.Visible : Visibility.Collapsed;
     }
 
     public void FocusSearchBox()
@@ -111,4 +115,5 @@ public partial class TopBarControl : UserControl
     private void BtnMixQueue_Click(object sender, RoutedEventArgs e) => MixIntoQueueClicked?.Invoke();
     private void BtnSaveMixPlaylist_Click(object sender, RoutedEventArgs e) => SaveMixPlaylistClicked?.Invoke();
     private void BtnToggleQueue_Click(object sender, RoutedEventArgs e) => ToggleQueueClicked?.Invoke();
+    private void BtnBack_Click(object sender, RoutedEventArgs e) => BackClicked?.Invoke();
 }
