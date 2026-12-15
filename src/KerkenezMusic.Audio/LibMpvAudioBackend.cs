@@ -54,12 +54,12 @@ public sealed class LibMpvAudioBackend : IAudioBackend
     public event Action<PlaybackTelemetry>? TelemetryUpdated;
     public event Action<string>? BackendError;
 
-    public LibMpvAudioBackend()
+    public LibMpvAudioBackend(string audioOutput = "wasapi")
     {
-        InitializeMpv();
+        InitializeMpv(string.IsNullOrWhiteSpace(audioOutput) ? "wasapi" : audioOutput);
     }
 
-    private void InitializeMpv()
+    private void InitializeMpv(string audioOutput)
     {
         LibMpvInterop.EnsureDllResolver();
         _mpv = LibMpvInterop.mpv_create();
@@ -69,7 +69,7 @@ public sealed class LibMpvAudioBackend : IAudioBackend
         SetOption("vid", "no");
         SetOption("audio-display", "no");
         SetOption("vo", "null");
-        SetOption("ao", "wasapi");
+        SetOption("ao", audioOutput);
         SetOption("terminal", "no");
         SetOption("config", "no");
         SetOption("load-scripts", "no");

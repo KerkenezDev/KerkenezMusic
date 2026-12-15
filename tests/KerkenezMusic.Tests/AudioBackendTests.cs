@@ -68,7 +68,7 @@ public sealed class AudioBackendTests
         {
             WriteSilentPcmWav(tempWav, seconds: 6, sampleRate: 44100, channels: 2);
 
-            using var backend = new LibMpvAudioBackend();
+            using var backend = new LibMpvAudioBackend("null");
             backend.SetMute(true);
 
             var observedPostSeekPositions = new List<long>();
@@ -120,7 +120,7 @@ public sealed class AudioBackendTests
         {
             WriteSilentPcmWav(tempWav, seconds: 4, sampleRate: 44100, channels: 2);
 
-            using var backend = new LibMpvAudioBackend();
+            using var backend = new LibMpvAudioBackend("null");
             backend.SetMute(true);
 
             var errors = new List<string>();
