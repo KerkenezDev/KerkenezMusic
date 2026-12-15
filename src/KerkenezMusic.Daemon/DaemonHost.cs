@@ -256,6 +256,14 @@ public sealed class DaemonHost : IDisposable
         _audio.SetReplayGain(rg, s.ReplayGainPreampDb, s.PreventClipping);
         _audio.SetGapless(s.GaplessPlayback);
         _audio.SetCrossfade(s.CrossfadeSeconds);
+        var crossfeed = s.CrossfeedMode switch
+        {
+            "Default" => CrossfeedMode.Default,
+            "Cmoy" => CrossfeedMode.Cmoy,
+            "JanMeier" => CrossfeedMode.JanMeier,
+            _ => CrossfeedMode.Off
+        };
+        _audio.SetCrossfeed(crossfeed);
     }
 
     public PlaybackStateSnapshot BuildPlaybackSnapshot()

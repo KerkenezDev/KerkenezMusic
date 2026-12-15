@@ -149,6 +149,12 @@ public sealed class TurkishLanguage : BaseLanguage
         Set(StringKeys.SettingsResetDefaults, "Varsayılanlara Sıfırla");
         Set(StringKeys.SettingsSavedToast, "Ayarlar kaydedildi ve uygulandı.");
 
+        Set(StringKeys.SettingsNavInterface, "Arayüz");
+        Set(StringKeys.SettingsNavAudio, "Ses ve Çıkış");
+        Set(StringKeys.SettingsNavLibrary, "Kütüphane");
+        Set(StringKeys.SettingsNavTray, "Tepsi ve Servis");
+        Set(StringKeys.SettingsNavDiagnostics, "Tanılama");
+
         Set(StringKeys.SettingsSecInterface, "Arayüz ve Düzen");
         Set(StringKeys.SettingsWindowScaling, "Varsayılan Pencere Ölçeği");
         Set(StringKeys.SettingsWidthPct, "Genişlik %");
@@ -175,6 +181,12 @@ public sealed class TurkishLanguage : BaseLanguage
         Set(StringKeys.SettingsPreventClipping, "Kırpılmayı (clipping) önle");
         Set(StringKeys.SettingsGapless, "Boşluksuz (gapless) çalma");
         Set(StringKeys.SettingsCrossfade, "Çapraz geçiş süresi (saniye)");
+        Set(StringKeys.SettingsCrossfeed, "Crossfeed DSP (BS2B)");
+        Set(StringKeys.SettingsCrossfeedNote, "Kulaklıklarda doğal hoparlör sahnesi için stereo kanalları dengeli biçimde harmanlar.");
+        Set(StringKeys.SettingsCrossfeedOff, "Kapalı");
+        Set(StringKeys.SettingsCrossfeedDefault, "Varsayılan (700 Hz / 4.5 dB)");
+        Set(StringKeys.SettingsCrossfeedCmoy, "Chu Moy (700 Hz / 6.0 dB)");
+        Set(StringKeys.SettingsCrossfeedJanMeier, "Jan Meier (650 Hz / 9.5 dB)");
         Set(StringKeys.SettingsLogVolume, "Logaritmik ses eğrisi kullan");
 
         Set(StringKeys.SettingsSecLibrary, "Kütüphane ve CSV Çalma Listeleri");

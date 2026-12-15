@@ -149,6 +149,12 @@ public sealed class EnglishLanguage : BaseLanguage
         Set(StringKeys.SettingsResetDefaults, "Reset Defaults");
         Set(StringKeys.SettingsSavedToast, "Settings saved and applied.");
 
+        Set(StringKeys.SettingsNavInterface, "Interface");
+        Set(StringKeys.SettingsNavAudio, "Audio & Output");
+        Set(StringKeys.SettingsNavLibrary, "Library");
+        Set(StringKeys.SettingsNavTray, "Tray & Daemon");
+        Set(StringKeys.SettingsNavDiagnostics, "Diagnostics");
+
         Set(StringKeys.SettingsSecInterface, "Interface & Layout");
         Set(StringKeys.SettingsWindowScaling, "Default Launch Window Scaling");
         Set(StringKeys.SettingsWidthPct, "Width %");
@@ -175,6 +181,12 @@ public sealed class EnglishLanguage : BaseLanguage
         Set(StringKeys.SettingsPreventClipping, "Prevent clipping");
         Set(StringKeys.SettingsGapless, "Gapless playback");
         Set(StringKeys.SettingsCrossfade, "Crossfade duration (seconds)");
+        Set(StringKeys.SettingsCrossfeed, "Crossfeed DSP (BS2B)");
+        Set(StringKeys.SettingsCrossfeedNote, "Blends stereo channels for natural speaker-like soundstage on headphones.");
+        Set(StringKeys.SettingsCrossfeedOff, "Off");
+        Set(StringKeys.SettingsCrossfeedDefault, "Default (700 Hz / 4.5 dB)");
+        Set(StringKeys.SettingsCrossfeedCmoy, "Chu Moy (700 Hz / 6.0 dB)");
+        Set(StringKeys.SettingsCrossfeedJanMeier, "Jan Meier (650 Hz / 9.5 dB)");
         Set(StringKeys.SettingsLogVolume, "Use logarithmic volume curve");
 
         Set(StringKeys.SettingsSecLibrary, "Library & CSV Playlists");

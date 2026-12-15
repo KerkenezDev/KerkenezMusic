@@ -18,6 +18,7 @@ public sealed class LibMpvAudioBackend : IAudioBackend
     private const ulong PropAudioFormat = 8;
     private const ulong PropChannels = 9;
     private const ulong PropFileFormat = 10;
+    private const string CrossfeedFilterLabel = "@crossfeed";
 
     private readonly object _sync = new();
     private IntPtr _mpv;
@@ -44,6 +45,8 @@ public sealed class LibMpvAudioBackend : IAudioBackend
     public long DurationMs { get; private set; }
     public double Volume { get; private set; } = 80.0;
     public bool IsMuted { get; private set; }
+    public CrossfeedMode CrossfeedMode { get; private set; } = CrossfeedMode.Off;
+    public string ActiveAudioFilters => _disposed || _mpv == IntPtr.Zero ? "" : (LibMpvInterop.GetPropertyString(_mpv, "af") ?? "");
 
     public event Action<PlaybackStatus>? PlaybackStateChanged;
     public event Action<long, long>? PositionChanged;
@@ -322,6 +325,41 @@ public sealed class LibMpvAudioBackend : IAudioBackend
         _crossfadeSeconds = Math.Clamp(seconds, 0.0, 10.0);
         // Optional subtle audio filter transition note; tracked for transition ramps
     }
+
+    public void SetCrossfeed(CrossfeedMode mode)
+    {
+        lock (_sync)
+        {
+            CrossfeedMode = mode;
+            if (_disposed || _mpv == IntPtr.Zero) return;
+
+            string? filterSpec = BuildCrossfeedFilterSpec(mode);
+            if (filterSpec == null)
+            {
+                int err = LibMpvInterop.Command(_mpv, "af", "remove", CrossfeedFilterLabel);
+                if (err < 0)
+                {
+                    AppLogger.Warn("LibMpv", $"Failed removing crossfeed audio filter: {LibMpvInterop.ErrorString(err)}");
+                }
+            }
+            else
+            {
+                int err = LibMpvInterop.Command(_mpv, "af", "add", filterSpec);
+                if (err < 0)
+                {
+                    AppLogger.Warn("LibMpv", $"Failed applying crossfeed audio filter '{filterSpec}': {LibMpvInterop.ErrorString(err)}");
+                }
+            }
+        }
+    }
+
+    internal static string? BuildCrossfeedFilterSpec(CrossfeedMode mode) => mode switch
+    {
+        CrossfeedMode.Default => "@crossfeed:lavfi=[bs2b=profile=default]",
+        CrossfeedMode.Cmoy => "@crossfeed:lavfi=[bs2b=profile=cmoy]",
+        CrossfeedMode.JanMeier => "@crossfeed:lavfi=[bs2b=profile=jmeier]",
+        _ => null
+    };
 
     public IReadOnlyList<AudioDeviceInfo> GetAudioDevices()
     {

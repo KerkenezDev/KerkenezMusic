@@ -14,6 +14,7 @@ public sealed class MockAudioBackend : IAudioBackend
     public string ActiveDeviceId { get; private set; } = "auto";
     public bool WasapiExclusive { get; private set; }
     public ReplayGainMode ReplayGainMode { get; private set; } = ReplayGainMode.Off;
+    public CrossfeedMode CrossfeedMode { get; private set; } = CrossfeedMode.Off;
 
     public event Action<PlaybackStatus>? PlaybackStateChanged;
     public event Action<long, long>? PositionChanged;
@@ -82,6 +83,7 @@ public sealed class MockAudioBackend : IAudioBackend
     public void SetReplayGain(ReplayGainMode mode, double preampDb, bool preventClipping) => ReplayGainMode = mode;
     public void SetGapless(bool enabled) { }
     public void SetCrossfade(double seconds) { }
+    public void SetCrossfeed(CrossfeedMode mode) => CrossfeedMode = mode;
 
     public void SimulateTrackEnd(bool error = false, string? message = null)
     {

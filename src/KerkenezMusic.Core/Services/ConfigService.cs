@@ -104,6 +104,7 @@ public sealed class ConfigService
         if (s.ReplayGainMode is not ("Off" or "Track" or "Album")) s.ReplayGainMode = "Off";
         if (s.ReplayGainPreampDb < -15 || s.ReplayGainPreampDb > 15) s.ReplayGainPreampDb = 0.0;
         if (s.CrossfadeSeconds < 0 || s.CrossfadeSeconds > 10) s.CrossfadeSeconds = 0.0;
+        if (s.CrossfeedMode is not ("Off" or "Default" or "Cmoy" or "JanMeier")) s.CrossfeedMode = "Off";
         if (s.Volume < 0 || s.Volume > 100) s.Volume = 80.0;
         if (string.IsNullOrWhiteSpace(s.AppVersion)) s.AppVersion = "1.0.0";
 

@@ -9,6 +9,14 @@ public enum ReplayGainMode
     Album = 2
 }
 
+public enum CrossfeedMode
+{
+    Off = 0,
+    Default = 1,
+    Cmoy = 2,
+    JanMeier = 3
+}
+
 public sealed record AudioSource
 {
     public required string Uri { get; init; }
@@ -42,6 +50,7 @@ public interface IAudioBackend : IDisposable
     void SetReplayGain(ReplayGainMode mode, double preampDb, bool preventClipping);
     void SetGapless(bool enabled);
     void SetCrossfade(double seconds);
+    void SetCrossfeed(CrossfeedMode mode);
     IReadOnlyList<AudioDeviceInfo> GetAudioDevices();
     string GetBackendVersion();
 }

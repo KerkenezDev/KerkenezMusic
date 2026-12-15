@@ -22,6 +22,7 @@ public sealed class AppSettings
     public bool PreventClipping { get; set; } = true;
     public bool GaplessPlayback { get; set; } = true;
     public double CrossfadeSeconds { get; set; } = 0.0;
+    public string CrossfeedMode { get; set; } = "Off"; // Off | Default | Cmoy | JanMeier
     public bool LogarithmicVolume { get; set; } = true;
     public double Volume { get; set; } = 80.0;
     public bool IsMuted { get; set; } = false;

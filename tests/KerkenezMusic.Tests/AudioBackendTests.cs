@@ -31,6 +31,7 @@ public sealed class AudioBackendTests
         backend.SetWasapiExclusive(false);
         backend.SetReplayGain(ReplayGainMode.Track, -2.5, preventClipping: true);
         backend.SetGapless(true);
+        backend.SetCrossfeed(CrossfeedMode.Off);
     }
 
     [Fact]
@@ -53,6 +54,8 @@ public sealed class AudioBackendTests
         Assert.Equal(PlaybackStatus.Playing, mock.Status);
         mock.Seek(TimeSpan.FromSeconds(42));
         Assert.Equal(42_000, mock.PositionMs);
+        mock.SetCrossfeed(CrossfeedMode.Cmoy);
+        Assert.Equal(CrossfeedMode.Cmoy, mock.CrossfeedMode);
         mock.Stop();
         Assert.Equal(PlaybackStatus.Stopped, mock.Status);
     }
@@ -102,6 +105,62 @@ public sealed class AudioBackendTests
             Assert.NotEmpty(recorded);
             Assert.All(recorded, pos => Assert.True(pos >= 2500, $"Post-seek position snapped back to {pos}ms"));
             Assert.InRange(backend.PositionMs, 3200, 5800);
+        }
+        finally
+        {
+            try { File.Delete(tempWav); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task LibMpvAudioBackend_SetCrossfeed_AppliesSwitchesAndRemovesFilterCleanly()
+    {
+        string tempWav = Path.Combine(Path.GetTempPath(), $"km_crossfeed_test_{Guid.NewGuid():N}.wav");
+        try
+        {
+            WriteSilentPcmWav(tempWav, seconds: 4, sampleRate: 44100, channels: 2);
+
+            using var backend = new LibMpvAudioBackend();
+            backend.SetMute(true);
+
+            var errors = new List<string>();
+            backend.BackendError += err => errors.Add(err);
+
+            Assert.Equal(CrossfeedMode.Off, backend.CrossfeedMode);
+            Assert.DoesNotContain("bs2b", backend.ActiveAudioFilters, StringComparison.OrdinalIgnoreCase);
+
+            backend.SetCrossfeed(CrossfeedMode.Default);
+            Assert.Equal(CrossfeedMode.Default, backend.CrossfeedMode);
+            Assert.Contains("@crossfeed", backend.ActiveAudioFilters, StringComparison.Ordinal);
+            Assert.Contains("bs2b=profile=default", backend.ActiveAudioFilters, StringComparison.OrdinalIgnoreCase);
+
+            backend.SetCrossfeed(CrossfeedMode.Cmoy);
+            Assert.Equal(CrossfeedMode.Cmoy, backend.CrossfeedMode);
+            Assert.Contains("bs2b=profile=cmoy", backend.ActiveAudioFilters, StringComparison.OrdinalIgnoreCase);
+            Assert.Single(backend.ActiveAudioFilters.Split("@crossfeed", StringSplitOptions.None).Skip(1));
+
+            backend.SetCrossfeed(CrossfeedMode.JanMeier);
+            Assert.Equal(CrossfeedMode.JanMeier, backend.CrossfeedMode);
+            Assert.Contains("bs2b=profile=jmeier", backend.ActiveAudioFilters, StringComparison.OrdinalIgnoreCase);
+            Assert.Single(backend.ActiveAudioFilters.Split("@crossfeed", StringSplitOptions.None).Skip(1));
+
+            await backend.LoadAndPlayAsync(new AudioSource { Uri = tempWav });
+            long waitDeadline = Environment.TickCount64 + 3000;
+            while (Environment.TickCount64 < waitDeadline && backend.Status != PlaybackStatus.Playing)
+            {
+                await Task.Delay(50);
+            }
+
+            backend.SetCrossfeed(CrossfeedMode.Default);
+            await Task.Delay(150);
+            Assert.Contains("bs2b=profile=default", backend.ActiveAudioFilters, StringComparison.OrdinalIgnoreCase);
+
+            backend.SetCrossfeed(CrossfeedMode.Off);
+            await Task.Delay(150);
+            Assert.Equal(CrossfeedMode.Off, backend.CrossfeedMode);
+            Assert.DoesNotContain("@crossfeed", backend.ActiveAudioFilters, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("bs2b", backend.ActiveAudioFilters, StringComparison.OrdinalIgnoreCase);
+            Assert.Empty(errors);
         }
         finally
         {

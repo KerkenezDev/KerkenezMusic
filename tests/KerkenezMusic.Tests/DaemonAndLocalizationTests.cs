@@ -9,6 +9,7 @@ using KerkenezMusic.Core.Ipc;
 using KerkenezMusic.Core.Languages;
 using KerkenezMusic.Core.Models;
 using KerkenezMusic.Core.Native;
+using KerkenezMusic.Core.Services;
 using KerkenezMusic.Daemon;
 
 namespace KerkenezMusic.Tests;
@@ -158,6 +159,43 @@ public sealed class DaemonAndLocalizationTests : IDisposable
         Assert.True(getFavResp.Ok);
         var favUris = getFavResp.Payload!.Value.Deserialize<List<string>>(IpcJson.Options)!;
         Assert.Contains(favSong, favUris);
+    }
+
+    [Fact]
+    public async Task CrossfeedSetting_NormalizesPersistsAndAppliesViaDaemon()
+    {
+        var validDefault = ConfigService.HealAndNormalize(new AppSettings { CrossfeedMode = "Default" });
+        Assert.Equal("Default", validDefault.CrossfeedMode);
+        var validCmoy = ConfigService.HealAndNormalize(new AppSettings { CrossfeedMode = "Cmoy" });
+        Assert.Equal("Cmoy", validCmoy.CrossfeedMode);
+        var validJanMeier = ConfigService.HealAndNormalize(new AppSettings { CrossfeedMode = "JanMeier" });
+        Assert.Equal("JanMeier", validJanMeier.CrossfeedMode);
+        var invalid = ConfigService.HealAndNormalize(new AppSettings { CrossfeedMode = "InvalidProfile" });
+        Assert.Equal("Off", invalid.CrossfeedMode);
+
+        var configService = new ConfigService(_paths);
+        var initial = configService.Settings.Clone();
+        initial.CrossfeedMode = "Cmoy";
+        Assert.True(configService.SaveConfig(initial));
+
+        using var mockAudio = new MockAudioBackend();
+        using var host = new DaemonHost(_paths, mockAudio);
+        Assert.Equal(CrossfeedMode.Cmoy, mockAudio.CrossfeedMode);
+
+        var updated = host.ConfigService.Settings.Clone();
+        updated.CrossfeedMode = "JanMeier";
+        var payloadEl = JsonSerializer.SerializeToElement(updated, IpcJson.Options);
+        var savedObj = await host.HandleIpcCommandAsync(IpcCommands.SaveSettings, payloadEl);
+        var saved = Assert.IsType<AppSettings>(savedObj);
+        Assert.Equal("JanMeier", saved.CrossfeedMode);
+        Assert.Equal(CrossfeedMode.JanMeier, mockAudio.CrossfeedMode);
+
+        string configJson = File.ReadAllText(_paths.ConfigFilePath);
+        Assert.Contains("\"CrossfeedMode\": \"JanMeier\"", configJson);
+
+        updated.CrossfeedMode = "Off";
+        await host.HandleIpcCommandAsync(IpcCommands.SaveSettings, JsonSerializer.SerializeToElement(updated, IpcJson.Options));
+        Assert.Equal(CrossfeedMode.Off, mockAudio.CrossfeedMode);
     }
 
     [Fact]

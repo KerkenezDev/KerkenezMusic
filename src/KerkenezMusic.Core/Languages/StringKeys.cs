@@ -142,6 +142,12 @@ public static class StringKeys
     public const string SettingsResetDefaults = "SettingsResetDefaults";
     public const string SettingsSavedToast = "SettingsSavedToast";
 
+    public const string SettingsNavInterface = "SettingsNavInterface";
+    public const string SettingsNavAudio = "SettingsNavAudio";
+    public const string SettingsNavLibrary = "SettingsNavLibrary";
+    public const string SettingsNavTray = "SettingsNavTray";
+    public const string SettingsNavDiagnostics = "SettingsNavDiagnostics";
+
     public const string SettingsSecInterface = "SettingsSecInterface";
     public const string SettingsWindowScaling = "SettingsWindowScaling";
     public const string SettingsWidthPct = "SettingsWidthPct";
@@ -168,6 +174,12 @@ public static class StringKeys
     public const string SettingsPreventClipping = "SettingsPreventClipping";
     public const string SettingsGapless = "SettingsGapless";
     public const string SettingsCrossfade = "SettingsCrossfade";
+    public const string SettingsCrossfeed = "SettingsCrossfeed";
+    public const string SettingsCrossfeedNote = "SettingsCrossfeedNote";
+    public const string SettingsCrossfeedOff = "SettingsCrossfeedOff";
+    public const string SettingsCrossfeedDefault = "SettingsCrossfeedDefault";
+    public const string SettingsCrossfeedCmoy = "SettingsCrossfeedCmoy";
+    public const string SettingsCrossfeedJanMeier = "SettingsCrossfeedJanMeier";
     public const string SettingsLogVolume = "SettingsLogVolume";
 
     public const string SettingsSecLibrary = "SettingsSecLibrary";

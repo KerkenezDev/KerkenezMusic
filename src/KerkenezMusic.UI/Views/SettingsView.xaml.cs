@@ -28,6 +28,16 @@ public sealed class SettingsFolderItemVm
 
 public partial class SettingsView : UserControl, ILocalizableView
 {
+    private sealed record CrossfeedOptionItem(string Value, string Label);
+    private sealed record ResponsiveRowSpec(
+        FrameworkElement Label,
+        FrameworkElement Control,
+        double StackThreshold,
+        double SideBySideWidth,
+        double StackedMaxWidth,
+        bool StretchWhenStacked,
+        double LabelRightMargin = 16);
+
     private static readonly Brush ActiveNavBg = new SolidColorBrush(Color.FromArgb(0x28, 0x6C, 0x7C, 0xFF));
     private static readonly Brush ActiveBarBrush = new SolidColorBrush(Color.FromRgb(0x6C, 0x7C, 0xFF));
     private static readonly Brush OkBrush = new SolidColorBrush(Color.FromRgb(0x34, 0xD3, 0x99));
@@ -35,6 +45,7 @@ public partial class SettingsView : UserControl, ILocalizableView
 
     private readonly MainWindow _mainWindow;
     private readonly NamedPipeIpcClient _ipc;
+    private readonly ResponsiveRowSpec[] _responsiveRows;
     private bool _isLoading;
     private int _activeCategory;
 
@@ -43,6 +54,23 @@ public partial class SettingsView : UserControl, ILocalizableView
         _mainWindow = mainWindow;
         _ipc = ipc;
         InitializeComponent();
+
+        _responsiveRows =
+        [
+            new(WindowScalingLabel, WindowScalingControl, 540, double.NaN, double.PositiveInfinity, false),
+            new(LblGradientIntensity, GradIntensityControl, 480, 210, 360, true),
+            new(LblLanguage, CmbLanguage, 430, 200, 280, true),
+            new(LblAudioDevice, CmbAudioDevice, 540, 280, double.PositiveInfinity, true),
+            new(LblReplayGain, CmbReplayGain, 430, 170, 260, true),
+            new(LblPreamp, TxtPreampDb, 340, 90, 120, false),
+            new(CrossfeedLabel, CmbCrossfeed, 520, 220, 300, true),
+            new(LblCrossfade, TxtCrossfadeSec, 340, 90, 120, false),
+            new(TxtDefaultRootFolder, DefaultRootButtons, 460, double.NaN, double.PositiveInfinity, false, LabelRightMargin: 8),
+            new(PlaylistsPathLabel, BtnOpenPlaylistsFolder, 460, double.NaN, double.PositiveInfinity, false),
+            new(CacheStatsLabel, CacheStatsButtons, 560, double.NaN, double.PositiveInfinity, false),
+            new(TxtTelemetryStats, TelemetryButtons, 560, double.NaN, double.PositiveInfinity, false),
+            new(DaemonStatusLabel, DaemonStatusButtons, 520, double.NaN, double.PositiveInfinity, false)
+        ];
 
         var iconFont = IconFontHelper.GetIconFontFamily();
         IcoCat0.FontFamily = iconFont;
@@ -54,17 +82,20 @@ public partial class SettingsView : UserControl, ILocalizableView
         SliderGradIntensity.ValueChanged += (_, e) =>
             TxtGradIntensityVal.Text = $"{Math.Round(e.NewValue * 100)}%";
 
+        SizeChanged += (_, e) => UpdateResponsiveLayout(e.NewSize.Width);
+        Loaded += (_, _) => UpdateResponsiveLayout(ActualWidth);
+
         ApplyLocalization();
         SelectCategory(0);
     }
 
     public void ApplyLocalization()
     {
-        LblCatInterface.Text = Lang.T(StringKeys.SettingsSecInterface);
-        LblCatAudio.Text = Lang.T(StringKeys.SettingsSecAudio);
-        LblCatLibrary.Text = Lang.T(StringKeys.SettingsSecLibrary);
-        LblCatTray.Text = Lang.T(StringKeys.SettingsSecTrayDaemon);
-        LblCatDiag.Text = Lang.T(StringKeys.SettingsSecDiagnostics);
+        LblCatInterface.Text = Lang.T(StringKeys.SettingsNavInterface);
+        LblCatAudio.Text = Lang.T(StringKeys.SettingsNavAudio);
+        LblCatLibrary.Text = Lang.T(StringKeys.SettingsNavLibrary);
+        LblCatTray.Text = Lang.T(StringKeys.SettingsNavTray);
+        LblCatDiag.Text = Lang.T(StringKeys.SettingsNavDiagnostics);
 
         SecInterfaceTitle.Text = Lang.T(StringKeys.SettingsSecInterface);
         LblWindowScaling.Text = Lang.T(StringKeys.SettingsWindowScaling);
@@ -92,6 +123,9 @@ public partial class SettingsView : UserControl, ILocalizableView
         ChkPreventClipping.Content = Lang.T(StringKeys.SettingsPreventClipping);
         ChkGapless.Content = Lang.T(StringKeys.SettingsGapless);
         ChkLogVolume.Content = Lang.T(StringKeys.SettingsLogVolume);
+        LblCrossfeed.Text = Lang.T(StringKeys.SettingsCrossfeed);
+        TxtCrossfeedNote.Text = Lang.T(StringKeys.SettingsCrossfeedNote);
+        PopulateCrossfeedOptions();
         LblCrossfade.Text = Lang.T(StringKeys.SettingsCrossfade);
 
         SecLibraryTitle.Text = Lang.T(StringKeys.SettingsSecLibrary);
@@ -159,6 +193,148 @@ public partial class SettingsView : UserControl, ILocalizableView
         }
     }
 
+    private void UpdateResponsiveLayout(double totalWidth)
+    {
+        if (double.IsNaN(totalWidth) || totalWidth <= 0)
+            return;
+
+        bool compactNav = totalWidth < 740;
+        Button[] navs = { NavInterface, NavAudio, NavLibrary, NavTray, NavDiagnostics };
+        Border[] bars = { BarCat0, BarCat1, BarCat2, BarCat3, BarCat4 };
+
+        if (compactNav)
+        {
+            NavCol.Width = new GridLength(0);
+            Grid.SetRow(NavBorder, 0);
+            Grid.SetRowSpan(NavBorder, 1);
+            Grid.SetColumn(NavBorder, 0);
+            Grid.SetColumnSpan(NavBorder, 2);
+            NavBorder.BorderThickness = new Thickness(0, 0, 0, 1);
+            NavBorder.Padding = new Thickness(14, 8, 14, 6);
+
+            NavPanel.Orientation = Orientation.Horizontal;
+            NavPanel.ItemWidth = double.NaN;
+
+            Grid.SetRow(DetailScroll, 1);
+            Grid.SetRowSpan(DetailScroll, 1);
+            Grid.SetColumn(DetailScroll, 0);
+            Grid.SetColumnSpan(DetailScroll, 2);
+            DetailScroll.Padding = totalWidth < 500
+                ? new Thickness(14, 14, 14, 16)
+                : new Thickness(20, 16, 20, 18);
+
+            for (int i = 0; i < navs.Length; i++)
+            {
+                navs[i].Height = 30;
+                navs[i].Padding = new Thickness(10, 0, 10, 0);
+                navs[i].Margin = new Thickness(0, 0, 6, 4);
+                bars[i].Visibility = Visibility.Collapsed;
+            }
+        }
+        else
+        {
+            NavCol.Width = new GridLength(188);
+            Grid.SetRow(NavBorder, 0);
+            Grid.SetRowSpan(NavBorder, 2);
+            Grid.SetColumn(NavBorder, 0);
+            Grid.SetColumnSpan(NavBorder, 1);
+            NavBorder.BorderThickness = new Thickness(0, 0, 1, 0);
+            NavBorder.Padding = new Thickness(10, 14, 10, 14);
+
+            NavPanel.Orientation = Orientation.Vertical;
+            NavPanel.ItemWidth = 168;
+
+            Grid.SetRow(DetailScroll, 0);
+            Grid.SetRowSpan(DetailScroll, 2);
+            Grid.SetColumn(DetailScroll, 1);
+            Grid.SetColumnSpan(DetailScroll, 1);
+            DetailScroll.Padding = new Thickness(24, 20, 24, 20);
+
+            for (int i = 0; i < navs.Length; i++)
+            {
+                navs[i].Height = 34;
+                navs[i].Padding = new Thickness(8, 0, 8, 0);
+                navs[i].Margin = i < navs.Length - 1 ? new Thickness(0, 0, 0, 3) : new Thickness(0);
+                bars[i].Visibility = Visibility.Visible;
+            }
+        }
+
+        double availablePaneWidth = compactNav ? totalWidth : Math.Max(0, totalWidth - 188);
+        double detailWidth = Math.Min(760, Math.Max(0, availablePaneWidth - (DetailScroll.Padding.Left + DetailScroll.Padding.Right + 14)));
+
+        foreach (var row in _responsiveRows)
+        {
+            bool stacked = detailWidth < row.StackThreshold;
+            if (stacked)
+            {
+                Grid.SetRow(row.Label, 0);
+                Grid.SetColumn(row.Label, 0);
+                Grid.SetColumnSpan(row.Label, 2);
+                row.Label.Margin = new Thickness(0, 0, 0, 8);
+
+                Grid.SetRow(row.Control, 1);
+                Grid.SetColumn(row.Control, 0);
+                Grid.SetColumnSpan(row.Control, 2);
+                row.Control.MaxWidth = row.StackedMaxWidth;
+
+                if (row.StretchWhenStacked)
+                {
+                    row.Control.HorizontalAlignment = HorizontalAlignment.Stretch;
+                    row.Control.Width = double.NaN;
+                }
+                else
+                {
+                    row.Control.HorizontalAlignment = HorizontalAlignment.Left;
+                    row.Control.Width = row.SideBySideWidth;
+                }
+            }
+            else
+            {
+                Grid.SetRow(row.Label, 0);
+                Grid.SetColumn(row.Label, 0);
+                Grid.SetColumnSpan(row.Label, 1);
+                row.Label.Margin = new Thickness(0, 0, row.LabelRightMargin, 0);
+
+                Grid.SetRow(row.Control, 0);
+                Grid.SetColumn(row.Control, 1);
+                Grid.SetColumnSpan(row.Control, 1);
+                row.Control.MaxWidth = double.PositiveInfinity;
+                row.Control.HorizontalAlignment = HorizontalAlignment.Right;
+                row.Control.Width = double.IsNaN(row.SideBySideWidth)
+                    ? double.NaN
+                    : Math.Min(row.SideBySideWidth, Math.Max(120, detailWidth * 0.48));
+            }
+        }
+
+        bool compactFooter = totalWidth < 440;
+        if (compactFooter)
+        {
+            FooterBorder.Padding = new Thickness(14, 9, 14, 9);
+            Grid.SetRow(TxtSaveStatus, 0);
+            Grid.SetColumn(TxtSaveStatus, 0);
+            Grid.SetColumnSpan(TxtSaveStatus, 2);
+            TxtSaveStatus.Margin = new Thickness(0, 0, 0, 6);
+
+            Grid.SetRow(FooterButtons, 1);
+            Grid.SetColumn(FooterButtons, 0);
+            Grid.SetColumnSpan(FooterButtons, 2);
+            FooterButtons.HorizontalAlignment = HorizontalAlignment.Right;
+        }
+        else
+        {
+            FooterBorder.Padding = new Thickness(24, 11, 24, 11);
+            Grid.SetRow(TxtSaveStatus, 0);
+            Grid.SetColumn(TxtSaveStatus, 0);
+            Grid.SetColumnSpan(TxtSaveStatus, 1);
+            TxtSaveStatus.Margin = new Thickness(0, 0, 12, 0);
+
+            Grid.SetRow(FooterButtons, 0);
+            Grid.SetColumn(FooterButtons, 1);
+            Grid.SetColumnSpan(FooterButtons, 1);
+            FooterButtons.HorizontalAlignment = HorizontalAlignment.Right;
+        }
+    }
+
     public async Task RefreshFromDaemonAsync()
     {
         _isLoading = true;
@@ -194,6 +370,7 @@ public partial class SettingsView : UserControl, ILocalizableView
             ChkPreventClipping.IsChecked = settings.PreventClipping;
             ChkGapless.IsChecked = settings.GaplessPlayback;
             ChkLogVolume.IsChecked = settings.LogarithmicVolume;
+            PopulateCrossfeedOptions(settings.CrossfeedMode);
             TxtCrossfadeSec.Text = settings.CrossfadeSeconds.ToString("0.#", CultureInfo.InvariantCulture);
 
             TxtDefaultRootFolder.Text = settings.DefaultLibraryRootFolder;
@@ -243,6 +420,21 @@ public partial class SettingsView : UserControl, ILocalizableView
     {
         TxtSaveStatus.Foreground = isError ? ErrBrush : OkBrush;
         TxtSaveStatus.Text = message;
+    }
+
+    private void PopulateCrossfeedOptions(string? selectedValue = null)
+    {
+        string target = selectedValue ?? (CmbCrossfeed.SelectedValue as string) ?? "Off";
+        var options = new[]
+        {
+            new CrossfeedOptionItem("Off", Lang.T(StringKeys.SettingsCrossfeedOff)),
+            new CrossfeedOptionItem("Default", Lang.T(StringKeys.SettingsCrossfeedDefault)),
+            new CrossfeedOptionItem("Cmoy", Lang.T(StringKeys.SettingsCrossfeedCmoy)),
+            new CrossfeedOptionItem("JanMeier", Lang.T(StringKeys.SettingsCrossfeedJanMeier))
+        };
+        CmbCrossfeed.ItemsSource = options;
+        CmbCrossfeed.SelectedValue = target;
+        if (CmbCrossfeed.SelectedIndex < 0) CmbCrossfeed.SelectedIndex = 0;
     }
 
     private void PopulateLanguages(string activeCode)
@@ -502,6 +694,7 @@ public partial class SettingsView : UserControl, ILocalizableView
             s.PreventClipping = ChkPreventClipping.IsChecked == true;
             s.GaplessPlayback = ChkGapless.IsChecked == true;
             s.LogarithmicVolume = ChkLogVolume.IsChecked == true;
+            s.CrossfeedMode = CmbCrossfeed.SelectedValue as string ?? "Off";
             s.CrossfadeSeconds = double.TryParse(TxtCrossfadeSec.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var cf) ? cf : 0.0;
 
             s.DefaultLibraryRootFolder = TxtDefaultRootFolder.Text.Trim();
